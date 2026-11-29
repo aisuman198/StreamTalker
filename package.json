@@ -5,15 +5,21 @@
   "type": "module",
   "main": "dist/main/index.js",
   "scripts": {
-    "dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && NODE_ENV=development electron .\"",
-    "build": "tsc -p tsconfig.main.json && node_modules/.bin/esbuild src/main/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/main/preload.cjs && vite build",
+    "dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=development electron .\"",
+    "build": "tsc -p tsconfig.main.json && esbuild src/main/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/main/preload.cjs && vite build",
     "start": "electron .",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
   },
-  "keywords": ["electron", "obs", "lipsync", "streaming", "canvas"],
+  "keywords": [
+    "electron",
+    "obs",
+    "lipsync",
+    "streaming",
+    "canvas"
+  ],
   "author": "aisuman198",
   "license": "Apache-2.0",
   "repository": {
@@ -30,6 +36,7 @@
     "@typescript-eslint/parser": "^8.56.1",
     "@vitest/coverage-v8": "^4.0.18",
     "concurrently": "^8.2.2",
+    "cross-env": "^7.0.3",
     "electron-builder": "^26.8.1",
     "eslint": "^8.57.1",
     "happy-dom": "^20.7.0",
