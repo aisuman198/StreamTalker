@@ -1,5 +1,6 @@
 import type { FaceState, ImageConfig, MouthState, EyeState } from '../shared/types';
 import { DEFAULT_CONFIG, PREVIEW_SERVER_PORT } from '../shared/constants';
+import { isLocalAbsolutePath } from '../shared/pathUtils';
 
 /**
  * 時刻 t (ms) における上下揺れのオフセット (px, 下方向が正) を返す。
@@ -199,14 +200,14 @@ export class FaceRenderer {
   }
 
   /**
-   * 絶対ファイルパスをプレビューサーバーの画像 API URL に変換する。
+   * 絶対ファイルパス（POSIX / Windows ドライブレター / UNC）をプレビューサーバーの画像 API URL に変換する。
    * HTTP/data URL はそのまま返す。
    * file:// を直接使うと Electron の HTTP コンテキスト（開発時）でブロックされるため、
    * 常に http://localhost:{PREVIEW_SERVER_PORT}/api/image 経由でロードする。
    */
   private toSrc(path: string): string {
     if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) return path;
-    if (path.startsWith('/')) {
+    if (isLocalAbsolutePath(path)) {
       // UTF-8 バイト列を base64 に変換（Node.js の Buffer.from(path).toString('base64') と等価）
       const bytes = new TextEncoder().encode(path);
       let binStr = '';

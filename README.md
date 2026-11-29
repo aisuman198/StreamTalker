@@ -20,11 +20,13 @@ OBS の BrowserSource を使って配信画面にオーバーレイとして組�
 
 | 項目 | 要件 |
 |------|------|
-| OS | macOS（Windows・Linux は未サポート） |
+| OS | macOS（動作確認済み） / Windows（コード上は対応済み・実機での動作確認は未実施） |
 | Node.js | 20 以上 |
 | OBS Studio | 任意バージョン（BrowserSource 対応版） |
 
-> Windows・Linux での動作は確認していません。macOS 上での動作を前提に開発・テストしています。
+> macOS 上で開発・動作確認しています。
+> Windows はパス形式（`C:\...` やネットワークパス `\\server\share\...`）や npm スクリプトをコード上で対応済みですが、実機での動作確認はまだ行っていません。不具合があれば Issue でお知らせください。
+> Linux は未確認です。
 
 ---
 
@@ -50,7 +52,7 @@ npm run build
 npm start
 ```
 
-起動後、ターミナルに `Preview server running at http://localhost:3000` が表示されます。
+起動後、ターミナル（Windows ではコマンドプロンプト / PowerShell）に `Preview server running at http://localhost:3000` が表示されます。
 
 ### 開発モードで起動する場合
 

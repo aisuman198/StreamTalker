@@ -1,10 +1,17 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { createPreviewServer, type PreviewServerResult } from '../main/server';
+
+// fs.readFile に渡されたパスを検証するため、実装はそのままに呼び出しだけ記録する
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const readFile = vi.fn(actual.readFile);
+  return { ...actual, readFile, default: { ...actual, readFile } };
+});
 
 /** HTTP レスポンスのヘッダーだけを取得して接続を閉じる（SSE など長期接続向け） */
 function getHeaders(url: string): Promise<http.IncomingHttpHeaders> {
@@ -523,5 +530,75 @@ describe('/api/image エンドポイント', () => {
     const encoded = Buffer.from('/nonexistent/path/image.png').toString('base64');
     const { status } = await getUrl(`${IMG_BASE}/api/image?src=${encoded}`);
     expect(status).toBe(404);
+  });
+  describe('Windows パス', () => {
+    const WINDOWS_PATHS = [
+      'C:\\Users\\me\\face.png',
+      'C:/Users/me/face.png',
+      '\\\\server\\share\\face.png',
+      'D:\\配信\\顔画像\\口開き.png',
+    ];
+
+    it.each(WINDOWS_PATHS)('%s が拡張子チェックを通り、そのまま fs.readFile に渡ること', async (winPath) => {
+      vi.mocked(fs.readFile).mockClear();
+      const encoded = encodeURIComponent(Buffer.from(winPath).toString('base64'));
+      const { status } = await getUrl(`${IMG_BASE}/api/image?src=${encoded}`);
+      // macOS / Linux 上には存在しないので 404（403 ではなく拡張子チェックは通過している）
+      expect(status).toBe(404);
+      expect(vi.mocked(fs.readFile)).toHaveBeenCalledWith(winPath, expect.any(Function));
+    });
+
+    it('path.extname が Windows パスの拡張子を取得できること', () => {
+      for (const winPath of WINDOWS_PATHS) {
+        expect(path.extname(winPath).toLowerCase()).toBe('.png');
+        expect(path.win32.extname(winPath).toLowerCase()).toBe('.png');
+      }
+    });
+  });
+});
+
+// ----------------------------------------------------------------
+// /api/config の画像 URL 書き換え（Windows パス）
+// ----------------------------------------------------------------
+describe('/api/config の画像 URL 書き換え（Windows パス）', () => {
+  const WIN_PORT = 13006;
+  const WIN_BASE = `http://127.0.0.1:${WIN_PORT}`;
+  let server: PreviewServerResult;
+  let tmpDir: string;
+
+  const images = {
+    closed_open: 'C:\\Users\\me\\face.png',
+    open_open: 'D:\\配信\\顔画像\\口開き.png',
+    half_open: '\\\\server\\share\\face.png',
+  };
+
+  beforeAll(
+    () =>
+      new Promise<void>((resolve) => {
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stream-talker-win-test-'));
+        fs.writeFileSync(path.join(tmpDir, 'index.html'), '<html></html>');
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        server = createPreviewServer(tmpDir, WIN_PORT, 'index.html', () => ({ images }) as any);
+        server.once('listening', resolve);
+      })
+  );
+
+  afterAll(
+    () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      })
+  );
+
+  it('書き換え後 URL の src をデコードすると元の Windows パスに戻ること', async () => {
+    const { body } = await getUrl(`${WIN_BASE}/api/config`);
+    const config = JSON.parse(body);
+    for (const [key, original] of Object.entries(images)) {
+      const url = new URL(config.images[key]);
+      expect(url.pathname).toBe('/api/image');
+      const decoded = Buffer.from(url.searchParams.get('src')!, 'base64').toString('utf-8');
+      expect(decoded).toBe(original);
+    }
   });
 });

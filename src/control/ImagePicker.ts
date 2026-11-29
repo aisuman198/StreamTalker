@@ -7,6 +7,7 @@
  */
 
 import type { ImageConfig } from '../shared/types';
+import { toFileUrl } from '../shared/pathUtils';
 
 export interface ImagePickerPattern {
   /** ImageConfig のキー名 */
@@ -138,7 +139,7 @@ export class ImagePicker {
 
       // file:// プロトコルでプレビュー表示
       const previewUrl = localPath
-        ? `file://${localPath}`
+        ? toFileUrl(localPath)
         : URL.createObjectURL(file);
       this.updatePreview(preview, previewUrl);
 
@@ -161,7 +162,7 @@ export class ImagePicker {
     const src =
       path.startsWith('file://') || path.startsWith('blob:')
         ? path
-        : `file://${path}`;
+        : toFileUrl(path);
     preview.src = src;
     preview.style.display = 'block';
   }

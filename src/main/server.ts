@@ -25,11 +25,12 @@ export interface PreviewServerResult extends http.Server {
   pushState: (state: FaceState) => void;
 }
 
-/** 絶対ファイルパスを /api/image エンドポイント URL に変換する */
+/** 絶対ファイルパス（POSIX / Windows とも）を /api/image エンドポイント URL に変換する */
 function toImageApiUrl(filePath: string, port: number): string {
   if (!filePath) return filePath;
   if (filePath.startsWith('http://') || filePath.startsWith('https://')) return filePath;
-  const encoded = Buffer.from(filePath).toString('base64');
+  // base64 の '+' はクエリ中で空白として解釈されるため encodeURIComponent する（renderer の toSrc と同じ）
+  const encoded = encodeURIComponent(Buffer.from(filePath).toString('base64'));
   return `http://localhost:${port}/api/image?src=${encoded}`;
 }
 

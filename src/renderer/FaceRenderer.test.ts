@@ -113,6 +113,46 @@ describe('FaceRenderer', () => {
   });
 
   // ----------------------------------------------------------------
+  // 2-2. toSrc(): ローカル絶対パスを /api/image URL に変換する
+  // ----------------------------------------------------------------
+  describe('toSrc() ローカルパスの変換', () => {
+    /** setImageConfig 経由で closed_open に渡したパスが Image.src に何として渡るかを返す */
+    const resolveSrc = async (localPath: string): Promise<string> => {
+      const { renderer } = makeRenderer();
+      const setSrcSpy = vi.spyOn(MockImage.prototype, 'src', 'set');
+      await renderer.setImageConfig(makeConfig({ closed_open: localPath, open_open: 'http://example.com/x.png' }));
+      const srcs = setSrcSpy.mock.calls.map(([v]) => v as string);
+      setSrcSpy.mockRestore();
+      return srcs.find((s) => s !== 'http://example.com/x.png')!;
+    };
+
+    /** /api/image URL の src パラメータを元のパスにデコードする（server.ts と同じ手順） */
+    const decodeApiSrc = (url: string): string => {
+      const parsed = new URL(url);
+      expect(`${parsed.origin}${parsed.pathname}`).toBe('http://localhost:3000/api/image');
+      const bin = atob(parsed.searchParams.get('src')!);
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      return new TextDecoder().decode(bytes);
+    };
+
+    it.each([
+      ['POSIX', '/Users/me/face.png'],
+      ['ドライブレター（バックスラッシュ）', 'C:\\Users\\me\\face.png'],
+      ['ドライブレター（スラッシュ）', 'C:/Users/me/face.png'],
+      ['UNC', '\\\\server\\share\\face.png'],
+      ['日本語を含む Windows パス', 'D:\\配信\\顔画像\\口開き.png'],
+    ])('%s のパスが /api/image URL に変換され、元のパスに復元できること', async (_label, localPath) => {
+      const src = await resolveSrc(localPath);
+      expect(decodeApiSrc(src)).toBe(localPath);
+    });
+
+    it('HTTP / data URL や相対パスはそのまま渡されること', async () => {
+      expect(await resolveSrc('data:image/png;base64,AAAA')).toBe('data:image/png;base64,AAAA');
+      expect(await resolveSrc('face.png')).toBe('face.png');
+    });
+  });
+
+  // ----------------------------------------------------------------
   // 3. updateState() のテスト
   // ----------------------------------------------------------------
   describe('updateState()', () => {
