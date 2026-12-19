@@ -1,5 +1,6 @@
 import ElectronStore from 'electron-store';
 import { DEFAULT_CONFIG } from '../shared/constants.js';
+import { normalizeOverlays, normalizeOverlaysEnabled } from '../shared/overlays.js';
 import type { AppConfig, ImageConfig } from '../shared/types.js';
 
 const DEFAULT_IMAGE_CONFIG: ImageConfig = {
@@ -36,12 +37,22 @@ export class ConfigStore {
 
   getAll(): AppConfig {
     if (!this.store) throw new Error('ConfigStore not initialized');
-    return this.store.store;
+    const raw = this.store.store;
+    return {
+      ...raw,
+      overlays: normalizeOverlays(raw.overlays),
+      overlaysEnabled: normalizeOverlaysEnabled(raw.overlaysEnabled),
+    };
   }
 
   setAll(config: Partial<AppConfig>): void {
     if (!this.store) throw new Error('ConfigStore not initialized');
-    for (const [key, value] of Object.entries(config)) {
+    const normalized: Partial<AppConfig> = { ...config };
+    if ('overlays' in normalized) normalized.overlays = normalizeOverlays(normalized.overlays);
+    if ('overlaysEnabled' in normalized) {
+      normalized.overlaysEnabled = normalizeOverlaysEnabled(normalized.overlaysEnabled);
+    }
+    for (const [key, value] of Object.entries(normalized)) {
       this.store.set(key as keyof AppConfig, value as AppConfig[keyof AppConfig]);
     }
   }

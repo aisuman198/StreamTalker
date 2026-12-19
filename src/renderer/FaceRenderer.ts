@@ -1,4 +1,4 @@
-import type { FaceState, ImageConfig, MouthState, EyeState } from '../shared/types';
+import type { FaceState, ImageConfig, MouthState, EyeState, OverlayItem } from '../shared/types.js';
 import { DEFAULT_CONFIG, PREVIEW_SERVER_PORT } from '../shared/constants';
 import { isLocalAbsolutePath } from '../shared/pathUtils';
 
@@ -34,6 +34,8 @@ export class FaceRenderer {
   private debugInfo: DebugInfo | null = null;
   private swayAmplitudePercent: number = DEFAULT_CONFIG.swayAmplitudePercent;
   private swayPeriodMs: number = DEFAULT_CONFIG.swayPeriodMs;
+  private overlays: { resolvedSrc: string; enabled: boolean }[] = [];
+  private overlaysEnabled: boolean = DEFAULT_CONFIG.overlaysEnabled;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -48,6 +50,16 @@ export class FaceRenderer {
     // 設定された画像をプリロード（一部失敗しても他の画像は継続してロード）
     const urls = Object.values(config).filter(Boolean) as string[];
     await Promise.allSettled(urls.map(url => this.loadImage(url)));
+  }
+
+  // 装飾アイテムを設定（enabled に関係なく全件プリロード。失敗しても reject しない）
+  async setOverlays(items: readonly OverlayItem[], enabled: boolean): Promise<void> {
+    this.overlays = items
+      .filter(item => item.src)
+      .map(item => ({ resolvedSrc: this.toSrc(item.src), enabled: item.enabled }));
+    this.overlaysEnabled = enabled;
+    await Promise.allSettled(this.overlays.map(o => this.loadImage(o.resolvedSrc)));
+    this.draw();
   }
 
   // FaceStateを更新（変化があった時のみ再描画）
@@ -120,6 +132,24 @@ export class FaceRenderer {
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
+  // 現在時刻における上下揺れのオフセット (px)。振れ幅は Canvas の高さに対する割合で指定し、OBS とプレビューで見た目を揃える
+  private currentSwayOffset(): number {
+    const amplitudePx = this.canvas.height * this.swayAmplitudePercent / 100;
+    return swayOffset(performance.now(), amplitudePx, this.swayPeriodMs);
+  }
+
+  // 装飾アイテムを配列順（後ろほど手前）に、顔と同じ offsetY で描画
+  private drawOverlays(offsetY: number): void {
+    if (!this.overlaysEnabled) return;
+    for (const overlay of this.overlays) {
+      if (!overlay.enabled) continue;
+      const img = this.imageCache.get(overlay.resolvedSrc);
+      if (img?.complete) {
+        this.ctx.drawImage(img, 0, offsetY, this.canvas.width, this.canvas.height);
+      }
+    }
+  }
+
   private draw(): void {
     if (!this.currentState || !this.imageConfig) {
       // 設定未完了でもデバッグオーバーレイは表示する
@@ -137,10 +167,9 @@ export class FaceRenderer {
     if (url) {
       const img = this.imageCache.get(url);
       if (img?.complete) {
-        // 振れ幅は Canvas の高さに対する割合で指定し、OBS とプレビューで見た目を揃える
-        const amplitudePx = this.canvas.height * this.swayAmplitudePercent / 100;
-        const offsetY = swayOffset(performance.now(), amplitudePx, this.swayPeriodMs);
+        const offsetY = this.currentSwayOffset();
         this.ctx.drawImage(img, 0, offsetY, this.canvas.width, this.canvas.height);
+        this.drawOverlays(offsetY);
       }
     }
 

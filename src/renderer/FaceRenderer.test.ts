@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { FaceRenderer, swayOffset } from './FaceRenderer';
-import type { ImageConfig, FaceState } from '../shared/types';
+import type { ImageConfig, FaceState, OverlayItem } from '../shared/types';
 
 // ------------------------------------------------------------------
 // MockImage: Image要素のモック
@@ -149,6 +149,34 @@ describe('FaceRenderer', () => {
     it('HTTP / data URL や相対パスはそのまま渡されること', async () => {
       expect(await resolveSrc('data:image/png;base64,AAAA')).toBe('data:image/png;base64,AAAA');
       expect(await resolveSrc('face.png')).toBe('face.png');
+    });
+  });
+
+  describe('setOverlays() の src 変換', () => {
+    const overlaySrcs = async (paths: string[]): Promise<string[]> => {
+      const { renderer } = makeRenderer();
+      const spy = vi.spyOn(MockImage.prototype, 'src', 'set');
+      await renderer.setOverlays(
+        paths.map((src, i) => ({ id: `o${i}`, src, enabled: true })),
+        true,
+      );
+      const srcs = spy.mock.calls.map(([v]) => v as string);
+      spy.mockRestore();
+      return srcs;
+    };
+
+    it.each([
+      ['POSIX', '/path/to/item.png'],
+      ['Windows', 'C:\\path\\item.png'],
+    ])('%s の絶対パスは /api/image?src= URL になること', async (_label, p) => {
+      const srcs = await overlaySrcs([p]);
+      expect(srcs).toHaveLength(1);
+      expect(srcs[0]).toContain('/api/image?src=');
+    });
+
+    it('http(s) URL はそのままの src になること', async () => {
+      const srcs = await overlaySrcs(['http://example.com/a.png', 'https://example.com/b.png']);
+      expect(srcs).toEqual(['http://example.com/a.png', 'https://example.com/b.png']);
     });
   });
 
@@ -458,5 +486,189 @@ describe('swayOffset', () => {
       expect(y).toBeGreaterThanOrEqual(0);
       expect(y).toBeLessThanOrEqual(6);
     }
+  });
+});
+
+// ------------------------------------------------------------------
+// 装飾アイテム（オーバーレイ）のテスト
+// ------------------------------------------------------------------
+describe('FaceRenderer overlays', () => {
+  let createdImages: string[];
+
+  // 読み込み失敗する src（'broken' を含む）を再現する MockImage
+  class OverlayMockImage {
+    private _src = '';
+    onload: (() => void) | null = null;
+    onerror: ((err: unknown) => void) | null = null;
+    complete = false;
+    constructor() {
+      createdImages.push('new');
+    }
+    get src() {
+      return this._src;
+    }
+    set src(value: string) {
+      this._src = value;
+      setTimeout(() => {
+        if (value.includes('broken')) {
+          this.onerror?.(new Error('fail'));
+        } else {
+          this.complete = true;
+          this.onload?.();
+        }
+      }, 0);
+    }
+  }
+
+  type DrawCall = [{ src: string }, number, number, number, number];
+  const items = (...defs: [string, boolean?][]): OverlayItem[] =>
+    defs.map(([src, enabled = true], i) => ({ id: `id-${i}`, src, enabled }));
+
+  const setup = async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 480;
+    const renderer = new FaceRenderer(canvas);
+    const ctx = canvas.getContext('2d') as unknown as { drawImage: ReturnType<typeof vi.fn> };
+    await renderer.setImageConfig({ 'closed_open': 'face_closed.png', 'open_open': 'face_open.png' });
+    return { canvas, renderer, ctx };
+  };
+  const srcs = (ctx: { drawImage: ReturnType<typeof vi.fn> }): string[] =>
+    (ctx.drawImage.mock.calls as unknown as DrawCall[]).map(c => c[0].src);
+
+  beforeEach(() => {
+    createdImages = [];
+    vi.stubGlobal('Image', OverlayMockImage);
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      fillRect: vi.fn(),
+      fillText: vi.fn(),
+      fillStyle: '',
+      font: '',
+      textAlign: '',
+      textBaseline: '',
+    } as unknown as CanvasRenderingContext2D);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  it('enabled=false も含めて全件プリロードされること', async () => {
+    const { renderer } = await setup();
+    createdImages.length = 0;
+    await renderer.setOverlays(items(['a.png'], ['b.png', false]), true);
+    expect(createdImages).toHaveLength(2);
+  });
+
+  it('顔の後にオーバーレイが描かれ、顔と同じ y・x=0・W×H であること', async () => {
+    const { renderer, ctx } = await setup();
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    renderer.setSway(5, 2000);
+    await renderer.setOverlays(items(['a.png']), true);
+    ctx.drawImage.mockClear();
+    renderer.updateState({ mouth: 'closed', eye: 'open' });
+    expect(srcs(ctx)).toEqual(['face_closed.png', 'a.png']);
+    const calls = ctx.drawImage.mock.calls as unknown as DrawCall[];
+    expect(calls[0][2]).toBeCloseTo(24);
+    expect(calls[1].slice(1)).toEqual(calls[0].slice(1));
+    expect(calls[1][1]).toBe(0);
+    expect(calls[1][3]).toBe(640);
+    expect(calls[1][4]).toBe(480);
+  });
+
+  it('個別 enabled=false のアイテムは描かれないこと', async () => {
+    const { renderer, ctx } = await setup();
+    await renderer.setOverlays(items(['a.png', false], ['b.png']), true);
+    ctx.drawImage.mockClear();
+    renderer.updateState({ mouth: 'closed', eye: 'open' });
+    expect(srcs(ctx)).toEqual(['face_closed.png', 'b.png']);
+  });
+
+  it('overlaysEnabled=false なら顔のみ描かれること', async () => {
+    const { renderer, ctx } = await setup();
+    await renderer.setOverlays(items(['a.png']), false);
+    ctx.drawImage.mockClear();
+    renderer.updateState({ mouth: 'closed', eye: 'open' });
+    expect(srcs(ctx)).toEqual(['face_closed.png']);
+  });
+
+  it('配列順が描画順になること', async () => {
+    const { renderer, ctx } = await setup();
+    await renderer.setOverlays(items(['c.png'], ['a.png'], ['b.png']), true);
+    ctx.drawImage.mockClear();
+    renderer.updateState({ mouth: 'closed', eye: 'open' });
+    expect(srcs(ctx)).toEqual(['face_closed.png', 'c.png', 'a.png', 'b.png']);
+  });
+
+  it('壊れた画像があっても reject せず、そのアイテムだけスキップされること', async () => {
+    const { renderer, ctx } = await setup();
+    await expect(renderer.setOverlays(items(['broken.png'], ['ok.png']), true)).resolves.toBeUndefined();
+    ctx.drawImage.mockClear();
+    renderer.updateState({ mouth: 'closed', eye: 'open' });
+    expect(srcs(ctx)).toEqual(['face_closed.png', 'ok.png']);
+  });
+
+  it('mouth・eye が変わってもオーバーレイの描画引数は変わらないこと', async () => {
+    const { renderer, ctx } = await setup();
+    vi.spyOn(performance, 'now').mockReturnValue(500);
+    await renderer.setOverlays(items(['a.png']), true);
+    ctx.drawImage.mockClear();
+    renderer.updateState({ mouth: 'closed', eye: 'open' });
+    renderer.updateState({ mouth: 'open', eye: 'open' });
+    const calls = (ctx.drawImage.mock.calls as unknown as DrawCall[]).filter(c => c[0].src === 'a.png');
+    expect(calls).toHaveLength(2);
+    expect(calls[1].slice(1)).toEqual(calls[0].slice(1));
+  });
+
+  it('state 未設定ならオーバーレイも描かれないこと', async () => {
+    const { renderer, ctx } = await setup();
+    await renderer.setOverlays(items(['a.png']), true);
+    expect(ctx.drawImage).not.toHaveBeenCalled();
+  });
+
+  it('顔画像が未ロード・失敗ならオーバーレイも描かれないこと', async () => {
+    const canvas = document.createElement('canvas');
+    const renderer = new FaceRenderer(canvas);
+    const ctx = canvas.getContext('2d') as unknown as { drawImage: ReturnType<typeof vi.fn> };
+    await renderer.setImageConfig({ 'closed_open': 'broken_face.png', 'open_open': 'broken_face2.png' });
+    await renderer.setOverlays(items(['a.png']), true);
+    renderer.updateState({ mouth: 'closed', eye: 'open' });
+    expect(ctx.drawImage).not.toHaveBeenCalled();
+  });
+
+  it('同じ items の再設定で Image 生成が増えないこと', async () => {
+    const { renderer } = await setup();
+    await renderer.setOverlays(items(['a.png'], ['b.png']), true);
+    const count = createdImages.length;
+    await renderer.setOverlays(items(['a.png'], ['b.png']), true);
+    expect(createdImages).toHaveLength(count);
+  });
+
+  it('setOverlays([]) 後はオーバーレイが描かれないこと', async () => {
+    const { renderer, ctx } = await setup();
+    await renderer.setOverlays(items(['a.png']), true);
+    await renderer.setOverlays([], true);
+    ctx.drawImage.mockClear();
+    renderer.updateState({ mouth: 'closed', eye: 'open' });
+    expect(srcs(ctx)).toEqual(['face_closed.png']);
+  });
+
+  it('オーバーレイ未使用時は顔のみ 1 回描かれること（回帰）', async () => {
+    const { renderer, ctx } = await setup();
+    renderer.updateState({ mouth: 'closed', eye: 'open' });
+    expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('performance.now は 1 フレームにつき 1 回だけ呼ばれること', async () => {
+    const { renderer } = await setup();
+    await renderer.setOverlays(items(['a.png'], ['b.png'], ['c.png']), true);
+    const spy = vi.spyOn(performance, 'now');
+    spy.mockClear();
+    renderer.updateState({ mouth: 'closed', eye: 'open' });
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,6 +3,7 @@ import { StateManager } from './StateManager';
 import { ipcClient, isElectronContext } from './ipcClient';
 import type { AppConfig, FaceState } from '../shared/types';
 import { DEFAULT_CONFIG } from '../shared/constants';
+import { normalizeOverlays } from '../shared/overlays.js';
 
 // マイクエラーを日本語メッセージに変換（Canvas表示用）
 function toMicErrorMessage(err: unknown): string {
@@ -23,19 +24,30 @@ function resizeCanvas(canvas: HTMLCanvasElement): void {
 }
 
 // 設定変更をレンダラーに適用する共通処理（Electron / OBS 両モードで使用）
-async function applyRendererConfig(renderer: FaceRenderer, newConfig: AppConfig): Promise<void> {
+// renderer ごとの適用世代。最後に呼ばれた applyRendererConfig だけが適用を完了する（古い呼び出しの上書き防止）
+const applyGenerations = new WeakMap<FaceRenderer, number>();
+
+export async function applyRendererConfig(renderer: FaceRenderer, newConfig: AppConfig): Promise<void> {
+  const generation = (applyGenerations.get(renderer) ?? 0) + 1;
+  applyGenerations.set(renderer, generation);
   if (newConfig.images) {
     try {
       await renderer.setImageConfig(newConfig.images);
     } catch (err) {
       console.warn('[StreamTalker] 画像の再プリロードに失敗しました。', err);
     }
+    // 画像ロード中に新しい呼び出しが来ていたら、古い設定では何も適用しない
+    if (applyGenerations.get(renderer) !== generation) return;
   }
   renderer.setTransparentBackground(newConfig.transparentBackground ?? DEFAULT_CONFIG.transparentBackground);
   renderer.setBackgroundColor(newConfig.backgroundColor ?? DEFAULT_CONFIG.backgroundColor);
   renderer.setSway(
     newConfig.swayAmplitudePercent ?? DEFAULT_CONFIG.swayAmplitudePercent,
     newConfig.swayPeriodMs ?? DEFAULT_CONFIG.swayPeriodMs,
+  );
+  await renderer.setOverlays(
+    normalizeOverlays(newConfig.overlays),
+    newConfig.overlaysEnabled ?? DEFAULT_CONFIG.overlaysEnabled,
   );
 }
 

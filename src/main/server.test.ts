@@ -602,3 +602,78 @@ describe('/api/config の画像 URL 書き換え（Windows パス）', () => {
     }
   });
 });
+
+// ----------------------------------------------------------------
+// /api/config の overlays 書き換え
+// ----------------------------------------------------------------
+describe('/api/config の overlays 書き換え', () => {
+  const OV_PORT = 13020;
+  let server: PreviewServerResult;
+  let tmpDir: string;
+  let currentConfig: unknown;
+
+  const decodeSrc = (url: string): string => {
+    const u = new URL(url);
+    expect(u.pathname).toBe('/api/image');
+    return Buffer.from(u.searchParams.get('src')!, 'base64').toString('utf-8');
+  };
+  const fetchConfig = async () => JSON.parse((await getUrl(`http://127.0.0.1:${OV_PORT}/api/config`)).body);
+
+  beforeAll(
+    () =>
+      new Promise<void>((resolve) => {
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stream-talker-ov-test-'));
+        fs.writeFileSync(path.join(tmpDir, 'index.html'), '<html></html>');
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        server = createPreviewServer(tmpDir, OV_PORT, 'index.html', () => currentConfig as any);
+        server.once('listening', resolve);
+      })
+  );
+
+  afterAll(
+    () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      })
+  );
+
+  it('POSIX / Windows パスの src が書き換わり、デコードで元に戻り、id・enabled は不変であること', async () => {
+    const overlays = [
+      { id: 'a', src: '/tmp/hat+1.png', enabled: true },
+      { id: 'b', src: 'D:\\配信\\帽子.png', enabled: false },
+      { id: 'c', src: '\\\\server\\share\\x.png', enabled: true },
+    ];
+    currentConfig = { images: { closed_open: '/tmp/c.png', open_open: '/tmp/o.png' }, overlaysEnabled: true, overlays };
+    const config = await fetchConfig();
+    expect(config.overlaysEnabled).toBe(true);
+    expect(config.overlays).toHaveLength(3);
+    config.overlays.forEach((o: { id: string; src: string; enabled: boolean }, i: number) => {
+      expect(o.src).toMatch(/^http:\/\/localhost:\d+\/api\/image\?src=/);
+      expect(decodeSrc(o.src)).toBe(overlays[i].src);
+      expect(o.id).toBe(overlays[i].id);
+      expect(o.enabled).toBe(overlays[i].enabled);
+    });
+  });
+
+  it('overlays が無くても 200 で images は書き換わること', async () => {
+    currentConfig = { images: { closed_open: '/tmp/c.png', open_open: '/tmp/o.png' } };
+    const { status, body } = await getUrl(`http://127.0.0.1:${OV_PORT}/api/config`);
+    expect(status).toBe(200);
+    const config = JSON.parse(body);
+    expect(config.images.closed_open).toMatch(/\/api\/image\?src=/);
+    expect(config.overlays).toBeUndefined();
+  });
+
+  it('images が無くても overlays は書き換わること', async () => {
+    currentConfig = { overlays: [{ id: 'a', src: '/tmp/a.png', enabled: true }] };
+    const config = await fetchConfig();
+    expect(decodeSrc(config.overlays[0].src)).toBe('/tmp/a.png');
+  });
+
+  it('空 src は空のままであること', async () => {
+    currentConfig = { overlays: [{ id: 'a', src: '', enabled: true }] };
+    const config = await fetchConfig();
+    expect(config.overlays[0].src).toBe('');
+  });
+});
