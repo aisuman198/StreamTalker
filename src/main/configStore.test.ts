@@ -3,12 +3,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DEFAULT_CONFIG } from '../shared/constants';
 
 let mockData: Record<string, unknown> = {};
+const mockSet = vi.hoisted(() => vi.fn());
 
 // electron-storeをclassでモック（vi.fn()はESMでnewできないため）
 vi.mock('electron-store', () => {
   class MockStore {
     get(key: string) { return mockData[key]; }
-    set(key: string, value: unknown) { mockData[key] = value; }
+    set(keyOrObject: string | Record<string, unknown>, value?: unknown) {
+      mockSet(keyOrObject, value);
+      if (typeof keyOrObject === 'string') mockData[keyOrObject] = value;
+      else Object.assign(mockData, keyOrObject);
+    }
     get store() { return mockData; }
   }
   return { default: MockStore };
@@ -18,6 +23,7 @@ import { ConfigStore } from './configStore';
 
 describe('ConfigStore', () => {
   beforeEach(() => {
+    mockSet.mockClear();
     mockData = {
       ...DEFAULT_CONFIG,
       images: { 'closed_open': '', 'open_open': '' },
@@ -92,6 +98,23 @@ describe('ConfigStore', () => {
       expect(store.get('smoothingTimeConstant')).toBe(originalSmoothing);
     });
 
+    it('1 回の setAll() で store.set が 1 回だけ呼ばれること', () => {
+      const store = new ConfigStore();
+      store.init();
+      store.setAll({ threshold: 0.5, pollingInterval: 100, overlaysEnabled: false });
+      expect(mockSet).toHaveBeenCalledTimes(1);
+      expect(store.get('threshold')).toBe(0.5);
+      expect(store.get('pollingInterval')).toBe(100);
+      expect(mockData.overlaysEnabled).toBe(false);
+    });
+
+    it('空の setAll() では store.set を呼ばないこと', () => {
+      const store = new ConfigStore();
+      store.init();
+      store.setAll({});
+      expect(mockSet).not.toHaveBeenCalled();
+    });
+
     it('init()を呼ばずにsetAll()するとエラーをスローすること', () => {
       const store = new ConfigStore();
       expect(() => store.setAll({ threshold: 0.5 })).toThrow('ConfigStore not initialized');
@@ -120,7 +143,7 @@ describe('ConfigStore', () => {
       const store = new ConfigStore();
       store.init();
       const all = store.getAll();
-      expect(all.overlays).toEqual([{ id: 'overlay-0', src: '/a.png', enabled: true }]);
+      expect(all.overlays).toEqual([{ id: 'overlay-0', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100 }]);
       expect(all.overlaysEnabled).toBe(true);
     });
 
@@ -128,34 +151,34 @@ describe('ConfigStore', () => {
       const store = new ConfigStore();
       store.init();
       store.setAll({ overlays: [
-        { id: 'a', src: '/a.png', enabled: true },
-        { id: 'b', src: '/b.png', enabled: true },
+        { id: 'a', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100 },
+        { id: 'b', src: '/b.png', enabled: true, x: 50, y: 50, scale: 100 },
       ] });
-      store.setAll({ overlays: [{ id: 'b', src: '/b.png', enabled: true }] });
-      expect(store.getAll().overlays).toEqual([{ id: 'b', src: '/b.png', enabled: true }]);
+      store.setAll({ overlays: [{ id: 'b', src: '/b.png', enabled: true, x: 50, y: 50, scale: 100 }] });
+      expect(store.getAll().overlays).toEqual([{ id: 'b', src: '/b.png', enabled: true, x: 50, y: 50, scale: 100 }]);
     });
 
     it('setAll() は不正値を正規化して保存すること', () => {
       const store = new ConfigStore();
       store.init();
       store.setAll({ overlays: [{ src: '/a.png' }, { id: 'bad' }] as never, overlaysEnabled: 'x' as never });
-      expect(mockData.overlays).toEqual([{ id: 'overlay-0', src: '/a.png', enabled: true }]);
+      expect(mockData.overlays).toEqual([{ id: 'overlay-0', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100 }]);
       expect(mockData.overlaysEnabled).toBe(true);
     });
 
     it('overlays を含まない setAll() は overlays を変更しないこと', () => {
       const store = new ConfigStore();
       store.init();
-      store.setAll({ overlays: [{ id: 'a', src: '/a.png', enabled: false }], overlaysEnabled: false });
+      store.setAll({ overlays: [{ id: 'a', src: '/a.png', enabled: false, x: 50, y: 50, scale: 100 }], overlaysEnabled: false });
       store.setAll({ threshold: 0.4 });
-      expect(store.getAll().overlays).toEqual([{ id: 'a', src: '/a.png', enabled: false }]);
+      expect(store.getAll().overlays).toEqual([{ id: 'a', src: '/a.png', enabled: false, x: 50, y: 50, scale: 100 }]);
       expect(store.getAll().overlaysEnabled).toBe(false);
     });
 
     it('DEFAULT_CONFIG.overlays を書き換えないこと', () => {
       const store = new ConfigStore();
       store.init();
-      store.setAll({ overlays: [{ id: 'a', src: '/a.png', enabled: true }] });
+      store.setAll({ overlays: [{ id: 'a', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100 }] });
       expect(DEFAULT_CONFIG.overlays).toEqual([]);
     });
   });

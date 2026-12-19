@@ -7,7 +7,12 @@
  */
 
 import type { OverlayItem } from '../shared/types.js';
-import { DEFAULT_CONFIG, MAX_OVERLAY_ITEMS } from '../shared/constants.js';
+import {
+  DEFAULT_CONFIG,
+  MAX_OVERLAY_ITEMS,
+  OVERLAY_PLACEMENT_DEFAULT,
+  OVERLAY_PLACEMENT_RANGE,
+} from '../shared/constants.js';
 import { toFileUrl } from '../shared/pathUtils.js';
 
 export interface OverlayPickerValue {
@@ -16,7 +21,10 @@ export interface OverlayPickerValue {
 }
 
 export interface OverlayPickerOptions {
-  /** 変更時のコールバック。常に完全な新しい配列を渡す */
+  /**
+   * 変更（追加・削除・並べ替え・個別 ON/OFF・全体トグル・x / y / scale・リセット）のコールバック。
+   * 常に完全な新しい配列を渡す。自動保存する想定
+   */
   onChange: (value: OverlayPickerValue) => void;
   initialOverlays?: readonly OverlayItem[];
   /** 既定 DEFAULT_CONFIG.overlaysEnabled */
@@ -33,7 +41,22 @@ export interface OverlayPickerOptions {
  */
 const SUPPORTED_EXTENSIONS: readonly string[] = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'];
 
-type FocusKind = 'enabled' | 'up' | 'down' | 'remove';
+type FocusKind = 'enabled' | 'placement' | 'up' | 'down' | 'remove';
+
+type PlacementKey = 'x' | 'y' | 'scale';
+
+const PLACEMENT_FIELDS: readonly { key: PlacementKey; label: string }[] = [
+  { key: 'x', label: '横位置' },
+  { key: 'y', label: '縦位置' },
+  { key: 'scale', label: '大きさ' },
+];
+
+/** 値を step に丸めて範囲内に収める */
+function clampPlacement(key: PlacementKey, raw: number): number {
+  const { min, max, step } = OVERLAY_PLACEMENT_RANGE[key];
+  const stepped = Math.round(raw / step) * step;
+  return Math.min(max, Math.max(min, stepped));
+}
 
 interface FocusTarget {
   id: string;
@@ -64,6 +87,8 @@ export class OverlayPicker {
 
   private overlays: OverlayItem[];
   private overlaysEnabled: boolean;
+  /** 配置の調整 UI を開いている行の id（UI 内部の状態。保存しない） */
+  private openId: string | null = null;
   /** 直近の追加で上限により追加できなかった枚数 */
   private skippedCount = 0;
   /** 直近の追加で対応外の形式のため追加しなかった枚数 */
@@ -111,7 +136,7 @@ export class OverlayPicker {
     const description = document.createElement('p');
     description.className = 'overlay-description';
     description.textContent =
-      'キャラ画像と同じ大きさの透過 PNG を指定してください。下にあるものほど手前に表示されます';
+      '透過 PNG を追加し、『配置』で位置と大きさを調整します。変更はすぐに反映・保存されます。下にあるものほど手前に表示されます';
     this.container.appendChild(description);
 
     // 追加用 file input
@@ -153,6 +178,9 @@ export class OverlayPicker {
       this.overlays = copyItems(value.overlays).slice(0, MAX_OVERLAY_ITEMS);
       this.skippedCount = 0;
       this.unsupportedCount = 0;
+      if (this.openId !== null && !this.overlays.some((item) => item.id === this.openId)) {
+        this.openId = null;
+      }
     }
     if (value.overlaysEnabled !== undefined) {
       this.overlaysEnabled = value.overlaysEnabled;
@@ -177,7 +205,7 @@ export class OverlayPicker {
         skipped++;
         continue;
       }
-      added.push({ id: this.createId(), src: path, enabled: true });
+      added.push({ id: this.createId(), src: path, enabled: true, ...OVERLAY_PLACEMENT_DEFAULT });
     }
     this.skippedCount = skipped;
     this.unsupportedCount = unsupported;
@@ -191,6 +219,7 @@ export class OverlayPicker {
     const index = this.overlays.findIndex((item) => item.id === id);
     const neighbor = this.overlays[index + 1] ?? this.overlays[index - 1];
     this.overlays = this.overlays.filter((item) => item.id !== id);
+    if (this.openId === id) this.openId = null;
     this.skippedCount = 0;
     this.unsupportedCount = 0;
     this.render(neighbor ? { id: neighbor.id, kind: 'remove' } : undefined, true);
@@ -201,6 +230,36 @@ export class OverlayPicker {
     this.overlays = this.overlays.map((item) => (item.id === id ? { ...item, enabled } : item));
     this.render({ id, kind: 'enabled' });
     this.notifyChange();
+  }
+
+  private togglePlacement(id: string): void {
+    this.openId = this.openId === id ? null : id;
+    this.render({ id, kind: 'placement' });
+  }
+
+  private findRow(id: string): HTMLElement | undefined {
+    return Array.from(this.list.querySelectorAll<HTMLElement>('.overlay-item')).find(
+      (el) => el.dataset.id === id
+    );
+  }
+
+  /** 配置値を更新する。リストは作り直さず、該当行の DOM だけをその場で更新する */
+  private setPlacement(id: string, patch: Partial<Record<PlacementKey, number>>): void {
+    this.overlays = this.overlays.map((item) => (item.id === id ? { ...item, ...patch } : item));
+    this.syncPlacementDom(id);
+    this.notifyChange();
+  }
+
+  private syncPlacementDom(id: string): void {
+    const item = this.overlays.find((o) => o.id === id);
+    const row = this.findRow(id);
+    if (!item || !row) return;
+    for (const { key } of PLACEMENT_FIELDS) {
+      const range = row.querySelector<HTMLInputElement>(`.overlay-range[data-field="${key}"]`);
+      const number = row.querySelector<HTMLInputElement>(`.overlay-number[data-field="${key}"]`);
+      if (range && range.value !== String(item[key])) range.value = String(item[key]);
+      if (number && number.value !== String(item[key])) number.value = String(item[key]);
+    }
   }
 
   private move(id: string, delta: -1 | 1): void {
@@ -260,7 +319,7 @@ export class OverlayPicker {
     if (!row) return;
     const find = (kind: FocusKind): HTMLInputElement | HTMLButtonElement | null =>
       row.querySelector<HTMLInputElement | HTMLButtonElement>(
-        { enabled: '.overlay-enabled', up: '.overlay-move-up', down: '.overlay-move-down', remove: '.overlay-remove' }[kind]
+        { enabled: '.overlay-enabled', placement: '.overlay-placement-toggle', up: '.overlay-move-up', down: '.overlay-move-down', remove: '.overlay-remove' }[kind]
       );
     let el = find(target.kind);
     if (el?.disabled && target.fallback) el = find(target.fallback);
@@ -289,6 +348,17 @@ export class OverlayPicker {
     enabled.title = '表示する';
     enabled.addEventListener('change', () => this.setItemEnabled(item.id, enabled.checked));
 
+    const isOpen = this.openId === item.id;
+    const placementToggle = this.buildButton(
+      'overlay-placement-toggle',
+      '配置',
+      isOpen ? '配置を閉じる' : '配置を調整する',
+      false,
+      () => this.togglePlacement(item.id)
+    );
+    placementToggle.setAttribute('aria-expanded', String(isOpen));
+    placementToggle.setAttribute('aria-label', '配置');
+
     const up = this.buildButton('overlay-move-up', '↑', '上へ', isFirst, () =>
       this.move(item.id, -1)
     );
@@ -299,8 +369,76 @@ export class OverlayPicker {
       this.remove(item.id)
     );
 
-    row.append(thumb, name, enabled, up, down, remove);
+    row.append(thumb, name, enabled, placementToggle, up, down, remove);
+    if (isOpen) row.appendChild(this.buildPlacement(item));
     return row;
+  }
+
+  private buildPlacement(item: OverlayItem): HTMLDivElement {
+    const panel = document.createElement('div');
+    panel.className = 'overlay-placement';
+
+    for (const { key, label } of PLACEMENT_FIELDS) {
+      const { min, max, step } = OVERLAY_PLACEMENT_RANGE[key];
+      const line = document.createElement('div');
+      line.className = 'overlay-placement-row';
+
+      const text = document.createElement('span');
+      text.className = 'overlay-placement-label';
+      text.textContent = label;
+
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.className = 'overlay-range range-slider';
+      range.dataset.field = key;
+      range.min = String(min);
+      range.max = String(max);
+      range.step = String(step);
+      range.value = String(item[key]);
+      range.setAttribute('aria-label', label);
+      range.addEventListener('input', () => {
+        const value = Number(range.value);
+        if (Number.isFinite(value)) this.setPlacement(item.id, { [key]: clampPlacement(key, value) });
+      });
+
+      const number = document.createElement('input');
+      number.type = 'number';
+      number.className = 'overlay-number';
+      number.dataset.field = key;
+      number.min = String(min);
+      number.max = String(max);
+      number.step = String(step);
+      number.value = String(item[key]);
+      number.setAttribute('aria-label', `${label}（数値）`);
+      number.addEventListener('change', () => {
+        const current = this.overlays.find((o) => o.id === item.id);
+        if (!current) return;
+        const raw = number.value.trim() === '' ? NaN : Number(number.value);
+        // 空・非数は現在値に戻す。範囲外は範囲内に丸める
+        const value = Number.isFinite(raw) ? clampPlacement(key, raw) : current[key];
+        if (value === current[key]) {
+          number.value = String(value);
+          return;
+        }
+        this.setPlacement(item.id, { [key]: value });
+        number.value = String(value);
+      });
+
+      const unit = document.createElement('span');
+      unit.className = 'overlay-placement-unit';
+      unit.textContent = '%';
+
+      line.append(text, range, number, unit);
+      panel.appendChild(line);
+    }
+
+    const reset = this.buildButton('overlay-placement-reset', 'リセット', 'リセット', false, () =>
+      this.setPlacement(item.id, { ...OVERLAY_PLACEMENT_DEFAULT })
+    );
+    reset.removeAttribute('title');
+    reset.setAttribute('aria-label', '配置をリセット');
+    panel.appendChild(reset);
+    return panel;
   }
 
   private buildButton(
@@ -324,4 +462,5 @@ export class OverlayPicker {
   private notifyChange(): void {
     this.onChange(this.getValue());
   }
+
 }

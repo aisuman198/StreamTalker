@@ -110,6 +110,9 @@ interface OverlayItem {
   id: string;       // 一意 ID
   src: string;      // 画像の絶対パス（/api/config では /api/image URL に書き換え済み）
   enabled: boolean; // アイテムごとの ON/OFF
+  x: number;        // 中心の横位置 %（キャラ画像の幅比、50 = 中央）
+  y: number;        // 中心の縦位置 %
+  scale: number;    // 大きさ %（100 = 素材 1px がキャラ画像 1px）
 }
 ```
 
@@ -260,6 +263,9 @@ window.addEventListener('beforeunload', () => clearInterval(debugTimer));
 - `server.ts` の `rewriteImagePaths` は `overlays[].src` も `/api/image` URL に書き換える
 - `applyRendererConfig` は世代カウンタで、最後の呼び出しだけが適用を完了する
 - `OverlayPicker` の対応拡張子は `server.ts` の `IMAGE_EXTENSIONS` と揃える
+- 配置は `x` / `y` / `scale`（既定 50/50/100、範囲は `OVERLAY_PLACEMENT_DEFAULT` / `OVERLAY_PLACEMENT_RANGE`）。`drawOverlays` は `closed_open`（`setImageConfig` で解決済み URL を保持）のピクセル空間で描く。natural サイズ不明時は全面描画にフォールバック
+- アイテムタブの操作はすべて即時自動保存（`onChange` 1 本、overlays と overlaysEnabled だけ送る、約 50ms スロットル、失敗時は 1000ms 間隔で最大 5 回再送）。保存ボタンは保留中の自動保存を取り消して `currentConfig` 全体を送る
+- `CONFIG_UPDATED` は書き込みの送信元（設定画面）には送られず、設定画面に届くのは外部更新だけ。ピッカーは未送信の変更または送信中の書き込みがある間は `setValue` しない。保存ボタンが失敗したら取り消した自動保存を再送する
 
 ---
 

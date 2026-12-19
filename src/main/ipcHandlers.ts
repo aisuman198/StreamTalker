@@ -16,12 +16,13 @@ export function registerIpcHandlers(
   });
 
   // 設定保存ハンドラー
-  ipcMain.handle(IPC_EVENTS.CONFIG_SET, async (_event, config: Partial<AppConfig>): Promise<{ success: boolean }> => {
+  ipcMain.handle(IPC_EVENTS.CONFIG_SET, async (event, config: Partial<AppConfig>): Promise<{ success: boolean }> => {
     if (configStore) {
       configStore.setAll(config);
       const updatedConfig = configStore.getAll();
-      // 全ウィンドウに設定変更をブロードキャスト
+      // 送信元以外の全ウィンドウに設定変更をブロードキャスト（送信元は自分の値を既に表示している）
       BrowserWindow.getAllWindows().forEach(win => {
+        if (win.webContents === event.sender) return;
         win.webContents.send(IPC_EVENTS.CONFIG_UPDATED, updatedConfig);
       });
     }

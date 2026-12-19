@@ -656,6 +656,16 @@ describe('/api/config の overlays 書き換え', () => {
     });
   });
 
+  it('x / y / scale が /api/config 応答で保たれること', async () => {
+    currentConfig = {
+      images: { closed_open: '/tmp/c.png', open_open: '/tmp/o.png' },
+      overlaysEnabled: true,
+      overlays: [{ id: 'a', src: '/tmp/a.png', enabled: true, x: 12, y: 88, scale: 150 }],
+    };
+    const config = await fetchConfig();
+    expect(config.overlays[0]).toMatchObject({ id: 'a', enabled: true, x: 12, y: 88, scale: 150 });
+  });
+
   it('overlays が無くても 200 で images は書き換わること', async () => {
     currentConfig = { images: { closed_open: '/tmp/c.png', open_open: '/tmp/o.png' } };
     const { status, body } = await getUrl(`http://127.0.0.1:${OV_PORT}/api/config`);

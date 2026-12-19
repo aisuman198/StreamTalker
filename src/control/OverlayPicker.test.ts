@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { OverlayPicker, type OverlayPickerValue } from './OverlayPicker.js';
-import { DEFAULT_CONFIG, MAX_OVERLAY_ITEMS } from '../shared/constants.js';
+import { DEFAULT_CONFIG, MAX_OVERLAY_ITEMS, OVERLAY_PLACEMENT_DEFAULT } from '../shared/constants.js';
 import { toFileUrl } from '../shared/pathUtils.js';
 import type { OverlayItem } from '../shared/types.js';
 
@@ -9,6 +9,7 @@ function items(n: number): OverlayItem[] {
     id: `id-${i}`,
     src: `/path/item${i}.png`,
     enabled: true,
+    ...OVERLAY_PLACEMENT_DEFAULT,
   }));
 }
 
@@ -56,8 +57,8 @@ describe('OverlayPicker', () => {
     it('行数・順序・ファイル名・サムネイル src が表示されること', () => {
       const p = create({
         initialOverlays: [
-          { id: 'a', src: '/Users/x/hat.png', enabled: true },
-          { id: 'b', src: 'C:\\Users\\x\\ribbon.png', enabled: false },
+          { id: 'a', src: '/Users/x/hat.png', enabled: true, x: 50, y: 50, scale: 100 },
+          { id: 'b', src: 'C:\\Users\\x\\ribbon.png', enabled: false, x: 50, y: 50, scale: 100 },
         ],
       });
       expect(ids(p)).toEqual(['a', 'b']);
@@ -148,6 +149,7 @@ describe('OverlayPicker', () => {
       cb.checked = false;
       cb.dispatchEvent(new Event('change'));
       expect(lastValue().overlays.map((o) => o.enabled)).toEqual([true, false]);
+      expect(onChangeMock).toHaveBeenCalledTimes(1);
       expect(
         (rows(p)[1].querySelector('input.overlay-enabled') as HTMLInputElement).checked
       ).toBe(false);
@@ -176,7 +178,7 @@ describe('OverlayPicker', () => {
     it('ボタンはすべて type="button" であること', () => {
       const p = create({ initialOverlays: items(2) });
       const buttons = p.getElement().querySelectorAll('button');
-      expect(buttons.length).toBe(6);
+      expect(buttons.length).toBe(8); // 各行: 配置・上へ・下へ・削除
       buttons.forEach((b) => expect(b.type).toBe('button'));
     });
   });
@@ -188,6 +190,7 @@ describe('OverlayPicker', () => {
       toggle(p).dispatchEvent(new Event('change'));
       expect(lastValue().overlaysEnabled).toBe(false);
       expect(lastValue().overlays).toHaveLength(2);
+      expect(onChangeMock).toHaveBeenCalledTimes(1);
       expect(rows(p)).toHaveLength(2);
       expect(
         p.getElement().querySelector('.overlay-list')?.classList.contains('is-disabled')
@@ -218,7 +221,7 @@ describe('OverlayPicker', () => {
       expect(a).not.toBe(b);
       expect(a.overlays).not.toBe(b.overlays);
       a.overlays[0].enabled = false;
-      a.overlays.push({ id: 'x', src: '/x.png', enabled: true });
+      a.overlays.push({ id: 'x', src: '/x.png', enabled: true, x: 50, y: 50, scale: 100 });
       expect(p.getValue().overlays).toHaveLength(2);
       expect(p.getValue().overlays[0].enabled).toBe(true);
     });
@@ -273,6 +276,193 @@ describe('OverlayPicker', () => {
       const p = create();
       pick(p, ['A.PNG', 'B.JpG']);
       expect(rows(p)).toHaveLength(2);
+    });
+  });
+
+  describe('配置の調整 UI', () => {
+    const attach = (p: OverlayPicker) => {
+      document.body.appendChild(p.getElement());
+      return p;
+    };
+    afterEach(() => {
+      document.body.replaceChildren();
+    });
+    const ptoggle = (p: OverlayPicker, id: string) =>
+      p.getElement().querySelector<HTMLButtonElement>(
+        `.overlay-item[data-id="${id}"] .overlay-placement-toggle`
+      )!;
+    const range = (p: OverlayPicker, id: string, field: string) =>
+      p.getElement().querySelector<HTMLInputElement>(
+        `.overlay-item[data-id="${id}"] .overlay-range[data-field="${field}"]`
+      )!;
+    const num = (p: OverlayPicker, id: string, field: string) =>
+      p.getElement().querySelector<HTMLInputElement>(
+        `.overlay-item[data-id="${id}"] .overlay-number[data-field="${field}"]`
+      )!;
+    const panels = (p: OverlayPicker) => p.getElement().querySelectorAll('.overlay-placement');
+    const slide = (el: HTMLInputElement, v: number) => {
+      el.value = String(v);
+      el.dispatchEvent(new Event('input'));
+    };
+    const commit = (el: HTMLInputElement, v: string) => {
+      el.value = v;
+      el.dispatchEvent(new Event('change'));
+    };
+
+    it('初期は閉じており、開くと 3 項目のスライダーと数値欄が範囲・値つきで出ること', () => {
+      const p = create({
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 20, y: 30, scale: 150 }],
+      });
+      expect(panels(p)).toHaveLength(0);
+      expect(ptoggle(p, 'a').getAttribute('aria-expanded')).toBe('false');
+      ptoggle(p, 'a').click();
+      expect(panels(p)).toHaveLength(1);
+      expect(ptoggle(p, 'a').getAttribute('aria-expanded')).toBe('true');
+      expect(range(p, 'a', 'x').value).toBe('20');
+      expect(num(p, 'a', 'y').value).toBe('30');
+      expect(range(p, 'a', 'scale').value).toBe('150');
+      expect(range(p, 'a', 'scale').min).toBe('10');
+      expect(range(p, 'a', 'scale').max).toBe('300');
+      expect(range(p, 'a', 'x').min).toBe('-50');
+      expect(num(p, 'a', 'x').max).toBe('150');
+    });
+
+    it('開閉しても onChange は呼ばれないこと', () => {
+      const p = create({ initialOverlays: items(1) });
+      ptoggle(p, 'id-0').click();
+      ptoggle(p, 'id-0').click();
+      expect(panels(p)).toHaveLength(0);
+      expect(onChangeMock).not.toHaveBeenCalled();
+    });
+
+    it('同時に開ける行は 1 つで、別の行を開くと前の行は閉じること', () => {
+      const p = create({ initialOverlays: items(2) });
+      ptoggle(p, 'id-0').click();
+      ptoggle(p, 'id-1').click();
+      expect(panels(p)).toHaveLength(1);
+      expect(ptoggle(p, 'id-0').getAttribute('aria-expanded')).toBe('false');
+      expect(ptoggle(p, 'id-1').getAttribute('aria-expanded')).toBe('true');
+      expect(range(p, 'id-1', 'x')).not.toBeNull();
+    });
+
+    it('スライダー操作で数値欄が同期し onChange に新しい値が渡ること', () => {
+      const p = create({ initialOverlays: items(2) });
+      ptoggle(p, 'id-1').click();
+      slide(range(p, 'id-1', 'x'), 75);
+      expect(num(p, 'id-1', 'x').value).toBe('75');
+      expect(lastValue().overlays[1].x).toBe(75);
+      expect(lastValue().overlays[0].x).toBe(50);
+      expect(onChangeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('スライダー操作でリスト・行・スライダーの DOM が作り直されないこと', () => {
+      const p = create({ initialOverlays: items(2) });
+      ptoggle(p, 'id-0').click();
+      const row = rows(p)[0];
+      const slider = range(p, 'id-0', 'scale');
+      const panel = panels(p)[0];
+      slide(slider, 120);
+      slide(slider, 130);
+      expect(rows(p)[0]).toBe(row);
+      expect(range(p, 'id-0', 'scale')).toBe(slider);
+      expect(panels(p)[0]).toBe(panel);
+      expect(onChangeMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('数値欄の確定で範囲内に丸められ、スライダーも同期すること', () => {
+      const p = create({ initialOverlays: items(1) });
+      ptoggle(p, 'id-0').click();
+      commit(num(p, 'id-0', 'scale'), '999');
+      expect(num(p, 'id-0', 'scale').value).toBe('300');
+      expect(range(p, 'id-0', 'scale').value).toBe('300');
+      expect(lastValue().overlays[0].scale).toBe(300);
+      commit(num(p, 'id-0', 'x'), '-999');
+      expect(num(p, 'id-0', 'x').value).toBe('-50');
+      expect(lastValue().overlays[0].x).toBe(-50);
+      commit(num(p, 'id-0', 'y'), '33.4');
+      expect(num(p, 'id-0', 'y').value).toBe('33');
+      expect(lastValue().overlays[0].y).toBe(33);
+    });
+
+    it('数値欄が空・非数のときは現在値に戻り、通知されないこと', () => {
+      const p = create({ initialOverlays: items(1) });
+      ptoggle(p, 'id-0').click();
+      commit(num(p, 'id-0', 'x'), '');
+      expect(num(p, 'id-0', 'x').value).toBe('50');
+      commit(num(p, 'id-0', 'x'), 'abc');
+      expect(num(p, 'id-0', 'x').value).toBe('50');
+      expect(onChangeMock).not.toHaveBeenCalled();
+    });
+
+    it('リセットで 3 項目が既定値に戻り、onChange に渡ること', () => {
+      const p = create({
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30 }],
+      });
+      ptoggle(p, 'a').click();
+      (p.getElement().querySelector('.overlay-placement-reset') as HTMLButtonElement).click();
+      expect(range(p, 'a', 'x').value).toBe(String(OVERLAY_PLACEMENT_DEFAULT.x));
+      expect(num(p, 'a', 'y').value).toBe(String(OVERLAY_PLACEMENT_DEFAULT.y));
+      expect(num(p, 'a', 'scale').value).toBe(String(OVERLAY_PLACEMENT_DEFAULT.scale));
+      expect(lastValue().overlays[0]).toMatchObject(OVERLAY_PLACEMENT_DEFAULT);
+      expect(onChangeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('開いている行は並べ替え・個別トグルで作り直しても開いたままであること', () => {
+      const p = attach(create({ initialOverlays: items(3) }));
+      ptoggle(p, 'id-1').click();
+      (rows(p)[1].querySelector('.overlay-move-down') as HTMLButtonElement).click();
+      expect(ids(p)).toEqual(['id-0', 'id-2', 'id-1']);
+      expect(panels(p)).toHaveLength(1);
+      expect(rows(p)[2].querySelector('.overlay-placement')).not.toBeNull();
+      const cb = rows(p)[2].querySelector('input.overlay-enabled') as HTMLInputElement;
+      cb.checked = false;
+      cb.dispatchEvent(new Event('change'));
+      expect(panels(p)).toHaveLength(1);
+    });
+
+    it('開閉後に配置ボタンにフォーカスが戻ること', () => {
+      const p = attach(create({ initialOverlays: items(2) }));
+      ptoggle(p, 'id-0').click();
+      expect(document.activeElement).toBe(ptoggle(p, 'id-0'));
+    });
+
+    it('開いている行を削除するとパネルが消え、別の行は閉じたままであること', () => {
+      const p = create({ initialOverlays: items(2) });
+      ptoggle(p, 'id-0').click();
+      (rows(p)[0].querySelector('.overlay-remove') as HTMLButtonElement).click();
+      expect(panels(p)).toHaveLength(0);
+    });
+
+    it('setValue で配置値の表示が更新され、開いた行が消えたら閉じること', () => {
+      const p = create({ initialOverlays: items(2) });
+      ptoggle(p, 'id-0').click();
+      p.setValue({
+        overlays: [{ id: 'id-0', src: '/path/item0.png', enabled: true, x: 11, y: 22, scale: 33 }],
+      });
+      expect(range(p, 'id-0', 'x').value).toBe('11');
+      expect(num(p, 'id-0', 'scale').value).toBe('33');
+      p.setValue({ overlays: items(1).map((o) => ({ ...o, id: 'zzz' })) });
+      expect(panels(p)).toHaveLength(0);
+    });
+
+    it('配置の変更は初期値の配列・要素を書き換えないこと', () => {
+      const initial = items(1);
+      const snapshot = JSON.parse(JSON.stringify(initial));
+      const p = create({ initialOverlays: initial });
+      ptoggle(p, 'id-0').click();
+      slide(range(p, 'id-0', 'x'), 10);
+      expect(initial).toEqual(snapshot);
+      const v = p.getValue();
+      v.overlays[0].x = 99;
+      expect(p.getValue().overlays[0].x).toBe(10);
+    });
+
+    it('追加・削除・並べ替えで onChange が呼ばれること', () => {
+      const p = create({ initialOverlays: items(2) });
+      pick(p, ['a.png']);
+      (rows(p)[0].querySelector('.overlay-move-down') as HTMLButtonElement).click();
+      (rows(p)[0].querySelector('.overlay-remove') as HTMLButtonElement).click();
+      expect(onChangeMock).toHaveBeenCalledTimes(3);
     });
   });
 
