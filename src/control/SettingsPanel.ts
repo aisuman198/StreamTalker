@@ -1,11 +1,11 @@
 /**
  * SettingsPanel
  *
- * 感度・瞬き・揺れ設定スライダーコンポーネント。
- * 感度・口パク・瞬き・上下揺れのスライダーを提供する。
+ * 感度・瞬き・揺れ設定コンポーネント。
+ * 感度・口パク・瞬き・上下揺れのスライダーに加えて、トグル（チェックボックス）も提供する。
  */
 
-import type { AppConfig } from '../shared/types';
+import type { AppConfig, CanvasMargin } from '../shared/types';
 import { DEFAULT_CONFIG } from '../shared/constants';
 
 export type SettingsValue = Pick<
@@ -26,6 +26,10 @@ export interface SettingsPanelOptions {
   initialTransparentBackground?: boolean;
   /** 背景透明トグル変更時のコールバック */
   onTransparentBackgroundChange?: (transparent: boolean) => void;
+  /** 表示枠の余白の初期値 */
+  initialCanvasMargin?: CanvasMargin;
+  /** 表示枠の余白トグル変更時のコールバック */
+  onCanvasMarginChange?: (margin: CanvasMargin) => void;
 }
 
 interface SliderConfig {
@@ -104,6 +108,8 @@ export class SettingsPanel {
   private colorInput: HTMLInputElement | null = null;
   private transparentInput: HTMLInputElement | null = null;
   private onTransparentBackgroundChange?: (transparent: boolean) => void;
+  private marginInput: HTMLInputElement | null = null;
+  private onCanvasMarginChange?: (margin: CanvasMargin) => void;
   /** key → { slider, valueDisplay } */
   private sliders: Map<
     keyof SettingsValue,
@@ -114,6 +120,7 @@ export class SettingsPanel {
     this.onChange = options.onChange;
     this.onBackgroundColorChange = options.onBackgroundColorChange;
     this.onTransparentBackgroundChange = options.onTransparentBackgroundChange;
+    this.onCanvasMarginChange = options.onCanvasMarginChange;
 
     // 初期値（デフォルト値をベースに上書き）
     this.values = {
@@ -136,6 +143,7 @@ export class SettingsPanel {
     this.buildTransparentToggle(options.initialTransparentBackground ?? DEFAULT_CONFIG.transparentBackground);
     this.buildColorPicker(options.initialBackgroundColor ?? DEFAULT_CONFIG.backgroundColor);
     this.updateColorPickerState();
+    this.buildCanvasMarginToggle(options.initialCanvasMargin ?? DEFAULT_CONFIG.canvasMargin);
 
     for (const config of SLIDER_CONFIGS) {
       this.buildSlider(config);
@@ -152,7 +160,7 @@ export class SettingsPanel {
   }
 
   /** 外部から値をセット */
-  setValues(values: Partial<SettingsValue> & { backgroundColor?: string; transparentBackground?: boolean }): void {
+  setValues(values: Partial<SettingsValue> & { backgroundColor?: string; transparentBackground?: boolean; canvasMargin?: CanvasMargin }): void {
     for (const config of SLIDER_CONFIGS) {
       const key = config.key;
       const newVal = values[key];
@@ -172,9 +180,41 @@ export class SettingsPanel {
       this.transparentInput.checked = values.transparentBackground;
       this.updateColorPickerState();
     }
+    if (values.canvasMargin !== undefined && this.marginInput) {
+      this.marginInput.checked = values.canvasMargin === 'wide';
+    }
   }
 
   // ---------- private ----------
+
+  private buildCanvasMarginToggle(initial: CanvasMargin): void {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'slider-group';
+
+    const label = document.createElement('label');
+    label.htmlFor = 'toggle-canvas-margin';
+    label.className = 'form-label';
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = 'toggle-canvas-margin';
+    input.checked = initial === 'wide';
+    input.addEventListener('change', () => {
+      this.onCanvasMarginChange?.(input.checked ? 'wide' : 'none');
+    });
+    this.marginInput = input;
+
+    label.appendChild(input);
+    label.appendChild(document.createTextNode(' アイテム用の余白を広げる'));
+    wrapper.appendChild(label);
+
+    const note = document.createElement('p');
+    note.className = 'overlay-description';
+    note.textContent =
+      'キャラの周囲に上下左右 1/2 個分の余白を取ります。ON にしたら OBS のブラウザソースの幅・高さを 2 倍にし、位置を合わせ直してください（最初の 1 回だけ）';
+    wrapper.appendChild(note);
+    this.container.appendChild(wrapper);
+  }
 
   private buildTransparentToggle(initial: boolean): void {
     const wrapper = document.createElement('div');

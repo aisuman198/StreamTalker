@@ -398,6 +398,8 @@ describe('/api/config エンドポイント', () => {
       blinkIntervalBase: 4000,
       blinkIntervalVariance: 2000,
       blinkTransitionDuration: 80,
+      canvasMargin: 'wide',
+      overlays: [{ id: 'a', src: '/tmp/test/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 30 }],
     };
 
     beforeAll(
@@ -437,6 +439,14 @@ describe('/api/config エンドポイント', () => {
       const config = JSON.parse(body);
       expect(config.threshold).toBe(0.15);
       expect(config.backgroundColor).toBe('#00FF00');
+    });
+
+    it('canvasMargin と overlays[].rotation が含まれ、overlays の src は書き換わること', async () => {
+      const { body } = await getUrl(`${API_BASE}/api/config`);
+      const config = JSON.parse(body);
+      expect(config.canvasMargin).toBe('wide');
+      expect(config.overlays[0].rotation).toBe(30);
+      expect(config.overlays[0].src).toMatch(/\/api\/image\?src=/);
     });
 
     it('Access-Control-Allow-Origin ヘッダーが設定されること', async () => {
@@ -660,10 +670,10 @@ describe('/api/config の overlays 書き換え', () => {
     currentConfig = {
       images: { closed_open: '/tmp/c.png', open_open: '/tmp/o.png' },
       overlaysEnabled: true,
-      overlays: [{ id: 'a', src: '/tmp/a.png', enabled: true, x: 12, y: 88, scale: 150 }],
+      overlays: [{ id: 'a', src: '/tmp/a.png', enabled: true, x: 12, y: 88, scale: 150, rotation: 0 }],
     };
     const config = await fetchConfig();
-    expect(config.overlays[0]).toMatchObject({ id: 'a', enabled: true, x: 12, y: 88, scale: 150 });
+    expect(config.overlays[0]).toMatchObject({ id: 'a', enabled: true, x: 12, y: 88, scale: 150, rotation: 0 });
   });
 
   it('overlays が無くても 200 で images は書き換わること', async () => {

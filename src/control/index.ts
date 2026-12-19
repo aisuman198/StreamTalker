@@ -38,7 +38,7 @@ let autoFailures = 0;
 /** overlays と overlaysEnabled を比較用の文字列にする（キー順に依存しない） */
 function overlaySignature(items: readonly OverlayItem[] | undefined, enabled: boolean | undefined): string {
   const rows = (items ?? []).map(
-    (o) => `${o.id}|${o.src}|${o.enabled}|${o.x}|${o.y}|${o.scale}`
+    (o) => `${o.id}|${o.src}|${o.enabled}|${o.x}|${o.y}|${o.scale}|${o.rotation}`
   );
   return `${enabled ?? DEFAULT_CONFIG.overlaysEnabled}#${rows.join(';')}`;
 }
@@ -200,6 +200,7 @@ function mountComponents(initialConfig: AppConfig): void {
     },
     initialBackgroundColor: initialConfig.backgroundColor,
     initialTransparentBackground: initialConfig.transparentBackground,
+    initialCanvasMargin: initialConfig.canvasMargin,
     onChange: (values) => {
       currentConfig.threshold = values.threshold;
       currentConfig.smoothingTimeConstant = values.smoothingTimeConstant;
@@ -210,6 +211,9 @@ function mountComponents(initialConfig: AppConfig): void {
     },
     onTransparentBackgroundChange: (transparent) => {
       currentConfig.transparentBackground = transparent;
+    },
+    onCanvasMarginChange: (margin) => {
+      currentConfig.canvasMargin = margin;
     },
     onBackgroundColorChange: (color) => {
       currentConfig.backgroundColor = color;
@@ -301,6 +305,7 @@ function applyConfigUpdate(updatedConfig: AppConfig): void {
       swayPeriodMs: updatedConfig.swayPeriodMs,
       backgroundColor: updatedConfig.backgroundColor,
       transparentBackground: updatedConfig.transparentBackground,
+      canvasMargin: updatedConfig.canvasMargin,
     });
   }
 }

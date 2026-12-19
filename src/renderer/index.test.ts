@@ -9,6 +9,7 @@ const makeMockRenderer = () => ({
   setTransparentBackground: vi.fn(),
   setBackgroundColor: vi.fn(),
   setSway: vi.fn(),
+  setCanvasMargin: vi.fn(),
   setOverlays: vi.fn().mockResolvedValue(undefined),
 });
 
@@ -39,11 +40,22 @@ describe('applyRendererConfig', () => {
     expect(renderer.setOverlays).toHaveBeenCalledTimes(1);
     expect(renderer.setOverlays).toHaveBeenCalledWith(
       [
-        { id: 'x', src: 'o1.png', enabled: false, x: 50, y: 50, scale: 100 },
-        { id: 'overlay-1', src: 'o2.png', enabled: true, x: 50, y: 50, scale: 100 },
+        { id: 'x', src: 'o1.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0 },
+        { id: 'overlay-1', src: 'o2.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 },
       ],
       false,
     );
+  });
+
+  it('canvasMargin を正規化して setCanvasMargin に渡すこと（不正・欠落は none）', async () => {
+    const renderer = makeMockRenderer();
+    const base = { images: { closed_open: 'a.png', open_open: 'b.png' } };
+    await applyRendererConfig(asRenderer(renderer), { ...base, canvasMargin: 'wide' } as unknown as AppConfig);
+    expect(renderer.setCanvasMargin).toHaveBeenLastCalledWith('wide');
+    await applyRendererConfig(asRenderer(renderer), { ...base, canvasMargin: 'x' } as unknown as AppConfig);
+    expect(renderer.setCanvasMargin).toHaveBeenLastCalledWith('none');
+    await applyRendererConfig(asRenderer(renderer), base as unknown as AppConfig);
+    expect(renderer.setCanvasMargin).toHaveBeenLastCalledWith('none');
   });
 
   it('overlays / overlaysEnabled が欠落していれば [] と true で呼ぶこと', async () => {
@@ -65,14 +77,16 @@ describe('applyRendererConfig', () => {
     const first = {
       ...DEFAULT_CONFIG,
       images,
+      canvasMargin: 'none',
       overlaysEnabled: true,
-      overlays: [{ id: 'old', src: 'old.png', enabled: true, x: 50, y: 50, scale: 100 }],
+      overlays: [{ id: 'old', src: 'old.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 }],
     } as unknown as AppConfig;
     const second = {
       ...DEFAULT_CONFIG,
       images,
+      canvasMargin: 'wide',
       overlaysEnabled: false,
-      overlays: [{ id: 'new', src: 'new.png', enabled: true, x: 50, y: 50, scale: 100 }],
+      overlays: [{ id: 'new', src: 'new.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 }],
     } as unknown as AppConfig;
 
     const p1 = applyRendererConfig(asRenderer(renderer), first);
@@ -82,9 +96,11 @@ describe('applyRendererConfig', () => {
 
     expect(renderer.setOverlays).toHaveBeenCalledTimes(1);
     expect(renderer.setOverlays.mock.calls.at(-1)).toEqual([
-      [{ id: 'new', src: 'new.png', enabled: true, x: 50, y: 50, scale: 100 }],
+      [{ id: 'new', src: 'new.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 }],
       false,
     ]);
+    expect(renderer.setCanvasMargin).toHaveBeenCalledTimes(1);
+    expect(renderer.setCanvasMargin).toHaveBeenCalledWith('wide');
     expect(renderer.setBackgroundColor).toHaveBeenCalledTimes(1);
   });
 });

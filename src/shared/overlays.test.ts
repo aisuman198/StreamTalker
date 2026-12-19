@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeOverlays, normalizeOverlaysEnabled } from './overlays.js';
+import { normalizeCanvasMargin, normalizeOverlays, normalizeOverlaysEnabled } from './overlays.js';
 import { DEFAULT_CONFIG, MAX_OVERLAY_ITEMS, OVERLAY_PLACEMENT_DEFAULT, OVERLAY_PLACEMENT_RANGE } from './constants.js';
 
 describe('normalizeOverlays', () => {
@@ -9,7 +9,7 @@ describe('normalizeOverlays', () => {
 
   it('正常な要素はそのまま返ること', () => {
     expect(normalizeOverlays([{ id: 'a', src: '/x.png', enabled: false }])).toEqual([
-      { id: 'a', src: '/x.png', enabled: false, x: 50, y: 50, scale: 100 },
+      { id: 'a', src: '/x.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0 },
     ]);
   });
 
@@ -18,7 +18,7 @@ describe('normalizeOverlays', () => {
       null, 1, 'str', [], { id: 'a' }, { id: 'b', src: '' }, { id: 'c', src: 5 },
       { id: 'ok', src: '/ok.png', enabled: true },
     ]);
-    expect(result).toEqual([{ id: 'ok', src: '/ok.png', enabled: true, x: 50, y: 50, scale: 100 }]);
+    expect(result).toEqual([{ id: 'ok', src: '/ok.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 }]);
   });
 
   it('enabled が boolean でなければ true になること', () => {
@@ -63,7 +63,7 @@ describe('normalizeOverlays', () => {
 
   it('未知フィールドは破棄されること', () => {
     const result = normalizeOverlays([{ id: 'a', src: '/a.png', enabled: true, x: 1, name: 'n' }]);
-    expect(Object.keys(result[0]).sort()).toEqual(['enabled', 'id', 'scale', 'src', 'x', 'y']);
+    expect(Object.keys(result[0]).sort()).toEqual(['enabled', 'id', 'rotation', 'scale', 'src', 'x', 'y']);
   });
 
   it('入力を書き換えず新しいオブジェクトを返すこと', () => {
@@ -98,27 +98,27 @@ describe('normalizeOverlays の配置 (x / y / scale)', () => {
 
   it('x / y / scale が無ければ既定値で補完されること', () => {
     const r = one({});
-    expect({ x: r.x, y: r.y, scale: r.scale }).toEqual(OVERLAY_PLACEMENT_DEFAULT);
+    expect({ x: r.x, y: r.y, scale: r.scale, rotation: r.rotation }).toEqual(OVERLAY_PLACEMENT_DEFAULT);
   });
 
   it.each([NaN, Infinity, -Infinity, '10', null, undefined, {}, true])('非数 %s は既定値になること', (v) => {
     const r = one({ x: v, y: v, scale: v });
-    expect({ x: r.x, y: r.y, scale: r.scale }).toEqual(OVERLAY_PLACEMENT_DEFAULT);
+    expect({ x: r.x, y: r.y, scale: r.scale, rotation: r.rotation }).toEqual(OVERLAY_PLACEMENT_DEFAULT);
   });
 
   it('範囲外は範囲内に丸められること', () => {
-    const lo = one({ x: -1000, y: -1000, scale: 0 });
+    const lo = one({ x: -1000, y: -1000, scale: 0, rotation: 0 });
     expect([lo.x, lo.y, lo.scale]).toEqual([
       OVERLAY_PLACEMENT_RANGE.x.min, OVERLAY_PLACEMENT_RANGE.y.min, OVERLAY_PLACEMENT_RANGE.scale.min,
     ]);
-    const hi = one({ x: 1000, y: 1000, scale: 1000 });
+    const hi = one({ x: 1000, y: 1000, scale: 1000, rotation: 0 });
     expect([hi.x, hi.y, hi.scale]).toEqual([
       OVERLAY_PLACEMENT_RANGE.x.max, OVERLAY_PLACEMENT_RANGE.y.max, OVERLAY_PLACEMENT_RANGE.scale.max,
     ]);
   });
 
   it('範囲内の正常値は保持されること（境界値含む）', () => {
-    const r = one({ x: 12.5, y: -50, scale: 300 });
+    const r = one({ x: 12.5, y: -50, scale: 300, rotation: 0 });
     expect([r.x, r.y, r.scale]).toEqual([12.5, -50, 300]);
   });
 
@@ -126,5 +126,38 @@ describe('normalizeOverlays の配置 (x / y / scale)', () => {
     const input = [{ id: 'a', src: '/a.png', enabled: true, x: 999 }];
     normalizeOverlays(input);
     expect(input[0]).toEqual({ id: 'a', src: '/a.png', enabled: true, x: 999 });
+  });
+});
+
+describe('normalizeOverlays の rotation', () => {
+  const one = (extra: Record<string, unknown>) => normalizeOverlays([{ id: 'a', src: '/a.png', ...extra }])[0];
+
+  it('rotation が無ければ 0 になること', () => {
+    expect(one({}).rotation).toBe(0);
+    expect(OVERLAY_PLACEMENT_DEFAULT.rotation).toBe(0);
+  });
+
+  it.each([NaN, Infinity, '30', null, undefined, {}, true])('非数 %s は 0 になること', (v) => {
+    expect(one({ rotation: v }).rotation).toBe(0);
+  });
+
+  it('範囲外は -180〜180 に丸められ、範囲内は保持されること', () => {
+    expect(one({ rotation: -999 }).rotation).toBe(OVERLAY_PLACEMENT_RANGE.rotation.min);
+    expect(one({ rotation: 999 }).rotation).toBe(OVERLAY_PLACEMENT_RANGE.rotation.max);
+    expect(OVERLAY_PLACEMENT_RANGE.rotation).toEqual({ min: -180, max: 180, step: 1 });
+    expect(one({ rotation: 45 }).rotation).toBe(45);
+    expect(one({ rotation: -180 }).rotation).toBe(-180);
+  });
+});
+
+describe('normalizeCanvasMargin', () => {
+  it('none / wide はそのまま返ること', () => {
+    expect(normalizeCanvasMargin('none')).toBe('none');
+    expect(normalizeCanvasMargin('wide')).toBe('wide');
+  });
+
+  it.each([undefined, null, '', 'narrow', 'WIDE', 1, true, {}])('不正値・未設定 %s は none になること', (v) => {
+    expect(normalizeCanvasMargin(v)).toBe('none');
+    expect(DEFAULT_CONFIG.canvasMargin).toBe('none');
   });
 });

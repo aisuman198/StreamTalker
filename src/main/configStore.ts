@@ -1,6 +1,6 @@
 import ElectronStore from 'electron-store';
 import { DEFAULT_CONFIG } from '../shared/constants.js';
-import { normalizeOverlays, normalizeOverlaysEnabled } from '../shared/overlays.js';
+import { normalizeCanvasMargin, normalizeOverlays, normalizeOverlaysEnabled } from '../shared/overlays.js';
 import type { AppConfig, ImageConfig } from '../shared/types.js';
 
 const DEFAULT_IMAGE_CONFIG: ImageConfig = {
@@ -42,6 +42,7 @@ export class ConfigStore {
       ...raw,
       overlays: normalizeOverlays(raw.overlays),
       overlaysEnabled: normalizeOverlaysEnabled(raw.overlaysEnabled),
+      canvasMargin: normalizeCanvasMargin(raw.canvasMargin),
     };
   }
 
@@ -52,6 +53,7 @@ export class ConfigStore {
     if ('overlaysEnabled' in normalized) {
       normalized.overlaysEnabled = normalizeOverlaysEnabled(normalized.overlaysEnabled);
     }
+    if ('canvasMargin' in normalized) normalized.canvasMargin = normalizeCanvasMargin(normalized.canvasMargin);
     // 1 回の書き込みにまとめる（キーごとに set するとそのたびにファイルへ同期書き込みされる）
     if (Object.keys(normalized).length === 0) return;
     this.store.set(normalized);

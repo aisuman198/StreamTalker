@@ -89,6 +89,28 @@ describe('SettingsPanel', () => {
     expect(color.disabled).toBe(false);
   });
 
+  it('余白トグル: 既定は OFF で、操作で onCanvasMarginChange が none / wide で呼ばれること', () => {
+    const onCanvasMarginChange = vi.fn();
+    const panel = new SettingsPanel({ onChange: () => {}, onCanvasMarginChange });
+    const toggle = panel.getElement().querySelector('#toggle-canvas-margin') as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(panel.getElement().textContent).toContain('アイテム用の余白を広げる');
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change'));
+    expect(onCanvasMarginChange).toHaveBeenLastCalledWith('wide');
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change'));
+    expect(onCanvasMarginChange).toHaveBeenLastCalledWith('none');
+  });
+
+  it('余白トグル: initialCanvasMargin と setValues で反映されること', () => {
+    const panel = new SettingsPanel({ onChange: () => {}, initialCanvasMargin: 'wide' });
+    const toggle = panel.getElement().querySelector('#toggle-canvas-margin') as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    panel.setValues({ canvasMargin: 'none' });
+    expect(toggle.checked).toBe(false);
+  });
+
   it('setValues() で値が更新されること', () => {
     const panel = new SettingsPanel({ onChange });
     panel.setValues({ threshold: 0.3 });

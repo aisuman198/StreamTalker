@@ -41,7 +41,12 @@ export interface OverlayItem {
   y: number;
   /** 大きさ %。100 で素材の 1px がキャラ画像の 1px と同じ大きさ */
   scale: number;
+  /** 回転角（度、時計回りが正）。アイテムの中心が軸 */
+  rotation: number;
 }
+
+// 表示枠の余白（none = 余白なし、wide = キャラの周囲に上下左右 1/2 個分の余白）
+export type CanvasMargin = 'none' | 'wide';
 
 // アプリ全体の設定
 export interface AppConfig {
@@ -56,8 +61,9 @@ export interface AppConfig {
   blinkIntervalBase: number;       // 瞬き間隔の基準値 (ms)
   blinkIntervalVariance: number;   // 瞬き間隔のばらつき (ms)
   blinkTransitionDuration: number; // 瞬き遷移時間 (ms)
-  swayAmplitudePercent: number;    // 上下揺れの振れ幅（Canvas の高さに対する %）
+  swayAmplitudePercent: number;    // 上下揺れの振れ幅（キャラ画像の高さに対する %）
   swayPeriodMs: number;            // 上下揺れ 1 往復の時間 (ms)
+  canvasMargin: CanvasMargin;      // 表示枠の余白（装飾アイテムがキャラの外にはみ出せるようにする）
   overlaysEnabled: boolean;        // 装飾アイテム全体の ON/OFF
   overlays: OverlayItem[];         // 装飾アイテム（配列順 = 重ね順、後ろほど手前）
 }

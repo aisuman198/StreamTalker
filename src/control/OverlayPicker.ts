@@ -22,7 +22,7 @@ export interface OverlayPickerValue {
 
 export interface OverlayPickerOptions {
   /**
-   * 変更（追加・削除・並べ替え・個別 ON/OFF・全体トグル・x / y / scale・リセット）のコールバック。
+   * 変更（追加・削除・並べ替え・個別 ON/OFF・全体トグル・x / y / scale / rotation・リセット）のコールバック。
    * 常に完全な新しい配列を渡す。自動保存する想定
    */
   onChange: (value: OverlayPickerValue) => void;
@@ -43,13 +43,16 @@ const SUPPORTED_EXTENSIONS: readonly string[] = ['.png', '.jpg', '.jpeg', '.gif'
 
 type FocusKind = 'enabled' | 'placement' | 'up' | 'down' | 'remove';
 
-type PlacementKey = 'x' | 'y' | 'scale';
+type PlacementKey = 'x' | 'y' | 'scale' | 'rotation';
 
 const PLACEMENT_FIELDS: readonly { key: PlacementKey; label: string }[] = [
   { key: 'x', label: '横位置' },
   { key: 'y', label: '縦位置' },
   { key: 'scale', label: '大きさ' },
+  { key: 'rotation', label: '回転' },
 ];
+
+const PLACEMENT_UNITS: Record<PlacementKey, string> = { x: '%', y: '%', scale: '%', rotation: '°' };
 
 /** 値を step に丸めて範囲内に収める */
 function clampPlacement(key: PlacementKey, raw: number): number {
@@ -426,7 +429,7 @@ export class OverlayPicker {
 
       const unit = document.createElement('span');
       unit.className = 'overlay-placement-unit';
-      unit.textContent = '%';
+      unit.textContent = PLACEMENT_UNITS[key];
 
       line.append(text, range, number, unit);
       panel.appendChild(line);

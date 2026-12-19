@@ -3,7 +3,7 @@ import { StateManager } from './StateManager';
 import { ipcClient, isElectronContext } from './ipcClient';
 import type { AppConfig, FaceState } from '../shared/types';
 import { DEFAULT_CONFIG } from '../shared/constants';
-import { normalizeOverlays } from '../shared/overlays.js';
+import { normalizeCanvasMargin, normalizeOverlays } from '../shared/overlays.js';
 
 // マイクエラーを日本語メッセージに変換（Canvas表示用）
 function toMicErrorMessage(err: unknown): string {
@@ -41,6 +41,7 @@ export async function applyRendererConfig(renderer: FaceRenderer, newConfig: App
   }
   renderer.setTransparentBackground(newConfig.transparentBackground ?? DEFAULT_CONFIG.transparentBackground);
   renderer.setBackgroundColor(newConfig.backgroundColor ?? DEFAULT_CONFIG.backgroundColor);
+  renderer.setCanvasMargin(normalizeCanvasMargin(newConfig.canvasMargin));
   renderer.setSway(
     newConfig.swayAmplitudePercent ?? DEFAULT_CONFIG.swayAmplitudePercent,
     newConfig.swayPeriodMs ?? DEFAULT_CONFIG.swayPeriodMs,
