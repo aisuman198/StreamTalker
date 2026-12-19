@@ -27,6 +27,16 @@ export interface ImageConfig {
   'half_closed'?: string;
 }
 
+// アバターの手前に重ねる装飾アイテム（キャラ画像と同じ大きさの透過 PNG を想定）
+export interface OverlayItem {
+  /** 行を見分ける一意 ID */
+  id: string;
+  /** 画像の絶対パス（/api/config 応答では /api/image の URL に書き換え済み） */
+  src: string;
+  /** アイテムごとの表示 ON/OFF */
+  enabled: boolean;
+}
+
 // アプリ全体の設定
 export interface AppConfig {
   images: ImageConfig;
@@ -42,4 +52,6 @@ export interface AppConfig {
   blinkTransitionDuration: number; // 瞬き遷移時間 (ms)
   swayAmplitudePercent: number;    // 上下揺れの振れ幅（Canvas の高さに対する %）
   swayPeriodMs: number;            // 上下揺れ 1 往復の時間 (ms)
+  overlaysEnabled: boolean;        // 装飾アイテム全体の ON/OFF
+  overlays: OverlayItem[];         // 装飾アイテム（配列順 = 重ね順、後ろほど手前）
 }

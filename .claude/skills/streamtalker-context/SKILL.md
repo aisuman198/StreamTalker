@@ -47,10 +47,13 @@ src/
     SettingsPanel.ts  # 感度・瞬き設定スライダーコンポーネント
     AudioDeviceSelector.ts  # マイクデバイス選択コンポーネント
     ImagePicker.ts    # 顔画像選択コンポーネント
+    OverlayPicker.ts  # 装飾アイテム（オーバーレイ）の追加・並べ替え・ON/OFF UI
+    tabs.ts           # タブ切り替え（画像 / アイテム / パラメーター）
     index.html        # コントロールウィンドウ HTML
   shared/             # 型定義・定数（main / renderer / control で共有）
-    types.ts          # AppConfig, FaceState, ImageConfig, ImageStateKey
-    constants.ts      # DEFAULT_CONFIG, FFT_SIZE, PREVIEW_SERVER_PORT
+    types.ts          # AppConfig, FaceState, ImageConfig, ImageStateKey, OverlayItem
+    constants.ts      # DEFAULT_CONFIG, MAX_OVERLAY_ITEMS, FFT_SIZE, PREVIEW_SERVER_PORT
+    overlays.ts       # normalizeOverlays / normalizeOverlaysEnabled（共用の正規化）
     ipcEvents.ts      # IPC チャンネル名定数
   test/
     setup.ts          # Vitest グローバルセットアップ
@@ -99,6 +102,14 @@ interface AppConfig {
   blinkIntervalBase: number;       // 瞬き間隔の基準値 (ms)
   blinkIntervalVariance: number;   // 瞬き間隔のばらつき (ms)
   blinkTransitionDuration: number; // 瞬き遷移時間 (ms)
+  overlaysEnabled: boolean;        // 装飾アイテム全体の ON/OFF
+  overlays: OverlayItem[];         // 装飾アイテム（配列順 = 重ね順、後ろほど手前）
+}
+
+interface OverlayItem {
+  id: string;       // 一意 ID
+  src: string;      // 画像の絶対パス（/api/config では /api/image URL に書き換え済み）
+  enabled: boolean; // アイテムごとの ON/OFF
 }
 ```
 
@@ -118,7 +129,12 @@ export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
   blinkIntervalBase: 4000,
   blinkIntervalVariance: 2000,
   blinkTransitionDuration: 80,
+  overlaysEnabled: true,
+  overlays: [],
 };
+
+// 上限枚数は別定数（DEFAULT_CONFIG には入れない）
+export const MAX_OVERLAY_ITEMS = 10;
 ```
 
 **重要**: すべてのデフォルト値は `DEFAULT_CONFIG` から参照すること。ハードコードしない。
@@ -233,6 +249,17 @@ window.addEventListener('beforeunload', () => clearInterval(debugTimer));
 - `clearRect` は透過クリア（alpha=0）のために残す
 - その後 `fillRect` で背景色を塗る（透過させたい場合は `fillRect` をスキップ）
 - `drawImage` は背景の上に顔画像を描く
+
+---
+
+## 装飾アイテム（オーバーレイ）の要点
+
+- `draw()` で sway の `offsetY` を 1 回だけ計算し顔と全オーバーレイで共有。顔を描けたフレームだけオーバーレイを描く（配列順、後ろほど手前）
+- `overlays` は配列なので control 側ではマージせず丸ごと置き換える。`DEFAULT_CONFIG.overlays` は共有配列なので書き換えない
+- 正規化は `normalizeOverlays`（`shared/overlays.ts`）に一元化（`configStore` の getAll/setAll と `applyRendererConfig`）
+- `server.ts` の `rewriteImagePaths` は `overlays[].src` も `/api/image` URL に書き換える
+- `applyRendererConfig` は世代カウンタで、最後の呼び出しだけが適用を完了する
+- `OverlayPicker` の対応拡張子は `server.ts` の `IMAGE_EXTENSIONS` と揃える
 
 ---
 

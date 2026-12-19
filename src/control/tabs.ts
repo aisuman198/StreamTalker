@@ -3,6 +3,7 @@
  *
  * 設定画面のタブ切り替え。
  * `.tab-button[data-tab="xxx"]` をクリックすると、`#tab-xxx` のパネルだけを表示する。
+ * タブは「画像（images）/ アイテム（items）/ パラメーター（params）」の 3 つ。
  */
 
 export function setupTabs(root: ParentNode = document): void {

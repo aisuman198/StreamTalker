@@ -34,14 +34,23 @@ function toImageApiUrl(filePath: string, port: number): string {
   return `http://localhost:${port}/api/image?src=${encoded}`;
 }
 
-/** config の images 内の絶対パスを HTTP API URL に書き換えた新しいオブジェクトを返す */
+/** config の images / overlays 内の絶対パスを HTTP API URL に書き換えた新しいオブジェクトを返す */
 function rewriteImagePaths(config: AppConfig, port: number): AppConfig {
-  if (!config.images) return config;
-  const rewritten: Record<string, string> = {};
-  for (const [key, value] of Object.entries(config.images)) {
-    rewritten[key] = value ? toImageApiUrl(value as string, port) : (value as string);
+  const result: AppConfig = { ...config };
+  if (config.images) {
+    const rewritten: Record<string, string> = {};
+    for (const [key, value] of Object.entries(config.images)) {
+      rewritten[key] = value ? toImageApiUrl(value as string, port) : (value as string);
+    }
+    result.images = rewritten as unknown as AppConfig['images'];
   }
-  return { ...config, images: rewritten as unknown as AppConfig['images'] };
+  if (Array.isArray(config.overlays)) {
+    result.overlays = config.overlays.map((item) => ({
+      ...item,
+      src: item.src ? toImageApiUrl(item.src, port) : item.src,
+    }));
+  }
+  return result;
 }
 
 /**

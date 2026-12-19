@@ -207,6 +207,108 @@
       display: none;
     }
 
+    /* ===== 装飾アイテム ===== */
+    .overlay-picker {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .overlay-toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #bac2de;
+      cursor: pointer;
+    }
+
+    .overlay-description {
+      font-size: 12px;
+      color: #a6adc8;
+    }
+
+    .overlay-limit-note {
+      display: none;
+      font-size: 12px;
+      color: #f9e2af;
+    }
+
+    .overlay-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: opacity 0.15s;
+    }
+
+    .overlay-list.is-disabled {
+      opacity: 0.45;
+    }
+
+    .overlay-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background-color: #1e1e2e;
+      border: 1px solid #313244;
+      border-radius: 8px;
+    }
+
+    .overlay-item:hover {
+      border-color: #45475a;
+    }
+
+    .overlay-thumb {
+      width: 48px;
+      height: 48px;
+      object-fit: contain;
+      border-radius: 4px;
+      border: 1px solid #45475a;
+      background-color: #313244;
+      flex-shrink: 0;
+    }
+
+    .overlay-name {
+      flex: 1;
+      min-width: 0;
+      font-size: 13px;
+      color: #cdd6f4;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .overlay-move-up,
+    .overlay-move-down,
+    .overlay-remove {
+      background-color: #45475a;
+      color: #cdd6f4;
+      border: none;
+      border-radius: 4px;
+      width: 28px;
+      height: 28px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background-color 0.15s;
+    }
+
+    .overlay-move-up:hover:not(:disabled),
+    .overlay-move-down:hover:not(:disabled) {
+      background-color: #585b70;
+    }
+
+    .overlay-remove:hover {
+      background-color: #f38ba8;
+      color: #1e1e2e;
+    }
+
+    .overlay-move-up:disabled,
+    .overlay-move-down:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
     /* ===== 設定パネル ===== */
     .settings-panel {
       display: flex;
@@ -365,12 +467,14 @@
 
   <nav class="tab-bar" role="tablist">
     <button type="button" class="tab-button active" role="tab" data-tab="images" aria-controls="tab-images">画像</button>
+    <button type="button" class="tab-button" role="tab" data-tab="items" aria-controls="tab-items">アイテム</button>
     <button type="button" class="tab-button" role="tab" data-tab="params" aria-controls="tab-params">パラメーター</button>
   </nav>
 
   <main>
     <!-- コンポーネントが JS で動的に追加される -->
     <section id="tab-images" class="tab-panel" role="tabpanel"></section>
+    <section id="tab-items" class="tab-panel" role="tabpanel" hidden></section>
     <section id="tab-params" class="tab-panel" role="tabpanel" hidden></section>
   </main>
 

@@ -13,7 +13,12 @@ export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
   blinkTransitionDuration: 80,
   swayAmplitudePercent: 1.5,
   swayPeriodMs: 3000,
+  overlaysEnabled: true,
+  overlays: [],
 };
+
+/** オーバーレイの上限枚数（固定の制約なので DEFAULT_CONFIG には入れない） */
+export const MAX_OVERLAY_ITEMS = 10;
 
 export const FFT_SIZE = 256;
 

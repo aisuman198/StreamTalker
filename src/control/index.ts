@@ -11,6 +11,7 @@ import type { AppConfig, ImageConfig } from '../shared/types';
 import { DEFAULT_CONFIG } from '../shared/constants';
 import { AudioDeviceSelector } from './AudioDeviceSelector';
 import { ImagePicker } from './ImagePicker';
+import { OverlayPicker } from './OverlayPicker.js';
 import { SettingsPanel } from './SettingsPanel';
 import { setupTabs } from './tabs';
 
@@ -20,6 +21,7 @@ let currentConfig: Partial<AppConfig> = {};
 // ---------- コンポーネントインスタンス ----------
 let audioDeviceSelector: AudioDeviceSelector;
 let imagePicker: ImagePicker;
+let overlayPicker: OverlayPicker | undefined;
 let settingsPanel: SettingsPanel;
 
 // ---------- ステータス表示 ----------
@@ -38,9 +40,10 @@ function showStatus(message: string, isError = false): void {
 // ---------- コンポーネントを DOM に追加 ----------
 function mountComponents(initialConfig: AppConfig): void {
   const imagesTab = document.getElementById('tab-images');
+  const itemsTab = document.getElementById('tab-items');
   const paramsTab = document.getElementById('tab-params');
-  if (!imagesTab || !paramsTab) {
-    console.error('タブパネル（#tab-images / #tab-params）が見つかりません');
+  if (!imagesTab || !itemsTab || !paramsTab) {
+    console.error('タブパネル（#tab-images / #tab-items / #tab-params）が見つかりません');
     return;
   }
 
@@ -61,6 +64,17 @@ function mountComponents(initialConfig: AppConfig): void {
     },
   });
   imagesTab.appendChild(imagePicker.getElement());
+
+  // 2.5 装飾アイテムピッカー（アイテムタブ）。images と違いマージせず丸ごと置き換える
+  overlayPicker = new OverlayPicker({
+    initialOverlays: initialConfig.overlays ?? DEFAULT_CONFIG.overlays,
+    initialEnabled: initialConfig.overlaysEnabled ?? DEFAULT_CONFIG.overlaysEnabled,
+    onChange: ({ overlays, overlaysEnabled }) => {
+      currentConfig.overlays = overlays;
+      currentConfig.overlaysEnabled = overlaysEnabled;
+    },
+  });
+  itemsTab.appendChild(overlayPicker.getElement());
 
   // 3. 感度・瞬き・揺れ設定パネル（パラメータータブ）
   settingsPanel = new SettingsPanel({
@@ -159,6 +173,10 @@ async function main(): Promise<void> {
     if (imagePicker) {
       imagePicker.setValues(updatedConfig.images);
     }
+    overlayPicker?.setValue({
+      overlays: updatedConfig.overlays ?? DEFAULT_CONFIG.overlays,
+      overlaysEnabled: updatedConfig.overlaysEnabled ?? DEFAULT_CONFIG.overlaysEnabled,
+    });
     if (settingsPanel) {
       settingsPanel.setValues({
         threshold: updatedConfig.threshold,

@@ -20,7 +20,7 @@
 ## よく使うコマンド
 
 ```bash
-npm test        # テスト実行（98件）
+npm test        # テスト実行（233件）
 npm run build   # ビルド
 npm start       # アプリ起動
 ```
@@ -84,10 +84,12 @@ src/
     SettingsPanel.ts  # スライダー設定 UI
     AudioDeviceSelector.ts  # マイクデバイス選択
     ImagePicker.ts    # 顔画像選択
-    tabs.ts           # 設定画面のタブ切り替え（画像 / パラメーター）
+    OverlayPicker.ts  # 装飾アイテム（オーバーレイ）の追加・並べ替え・ON/OFF UI
+    tabs.ts           # 設定画面のタブ切り替え（画像 / アイテム / パラメーター）
   shared/
-    types.ts          # AppConfig, FaceState, ImageConfig, ImageStateKey
-    constants.ts      # DEFAULT_CONFIG, FFT_SIZE, PREVIEW_SERVER_PORT
+    types.ts          # AppConfig, FaceState, ImageConfig, ImageStateKey, OverlayItem
+    constants.ts      # DEFAULT_CONFIG, MAX_OVERLAY_ITEMS, FFT_SIZE, PREVIEW_SERVER_PORT
+    overlays.ts       # normalizeOverlays / normalizeOverlaysEnabled（main / renderer 共用の正規化）
     ipcEvents.ts      # IPC チャンネル名定数
   test/
     setup.ts          # Vitest グローバルセットアップ（Electron/Canvas/MediaDevices モック）
@@ -110,6 +112,12 @@ interface ImageConfig {
   // その他7パターンは省略可能
 }
 
+interface OverlayItem {
+  id: string;       // 行を見分ける一意 ID
+  src: string;      // 画像の絶対パス（/api/config 応答では /api/image の URL に書き換え済み）
+  enabled: boolean; // アイテムごとの ON/OFF
+}
+
 interface AppConfig {
   images: ImageConfig;
   audioDeviceId: string | null;
@@ -123,6 +131,8 @@ interface AppConfig {
   blinkTransitionDuration: number; // 瞬き遷移時間 (ms)
   swayAmplitudePercent: number;    // 上下揺れの振れ幅（Canvas の高さに対する %）
   swayPeriodMs: number;            // 上下揺れ 1 往復の時間 (ms)
+  overlaysEnabled: boolean;        // 装飾アイテム全体の ON/OFF
+  overlays: OverlayItem[];         // 装飾アイテム（配列順 = 重ね順、後ろほど手前）
 }
 ```
 
@@ -141,7 +151,12 @@ export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
   blinkTransitionDuration: 80,
   swayAmplitudePercent: 1.5,
   swayPeriodMs: 3000,
+  overlaysEnabled: true,
+  overlays: [],
 };
+
+// 上限枚数は固定の制約なので DEFAULT_CONFIG には入れず別定数にする
+export const MAX_OVERLAY_ITEMS = 10;
 ```
 
 ---
@@ -289,6 +304,18 @@ OBS 配信中はプレビューウィンドウがバックグラウンドにな�
 `updateState()` でも変化時に `draw()` を呼ぶため二重描画になるが、
 `draw()` は冪等（同じ状態では同じ結果）なので問題ない。
 rAF ループはアニメーション継続と Canvas の維持を目的とする。
+
+### 装飾アイテム（オーバーレイ）
+
+アバターの手前に重ねる透過画像（最大 `MAX_OVERLAY_ITEMS` = 10 枚）。口・目の状態に関係なく位置固定で、sway には追従する。
+
+- **描画**: `FaceRenderer.draw()` で sway の `offsetY` を `currentSwayOffset()` で 1 回だけ計算し、顔と全オーバーレイで共有する。顔を描けたフレームだけ `drawOverlays(offsetY)` を呼ぶ（配列順に描画 = 後ろほど手前）
+- **配列は丸ごと置き換え**: `overlays` は配列なので control 側ではマージせず丸ごと置き換える。`DEFAULT_CONFIG.overlays` は共有配列なので書き換えない（コピーして使う）
+- **正規化の一元化**: `normalizeOverlays` / `normalizeOverlaysEnabled`（`shared/overlays.ts`）に集約。`configStore` の `getAll` / `setAll` と `applyRendererConfig` で使う
+- **OBS 対応**: `server.ts` の `rewriteImagePaths` は `images` に加えて `overlays[].src` も `/api/image` URL に書き換える
+- **世代カウンタ**: `applyRendererConfig` は renderer ごとの世代カウンタを持ち、画像ロード中に新しい呼び出しが来たら古い呼び出しは適用せず、最後の呼び出しだけが適用を完了する
+- **対応拡張子**: `OverlayPicker` の `SUPPORTED_EXTENSIONS` は `server.ts` の `IMAGE_EXTENSIONS` と揃える必要がある（片方だけ変えると対象外が 403 で表示されない）
+- **反映タイミング**: 設定画面の変更は保存ボタン押下時に反映される
 
 ### 画像フォールバックロジック
 
