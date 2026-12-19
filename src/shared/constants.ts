@@ -13,6 +13,7 @@ export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
   blinkTransitionDuration: 80,
   swayAmplitudePercent: 1.5,
   swayPeriodMs: 3000,
+  canvasMargin: 'none',
   overlaysEnabled: true,
   overlays: [],
 };
@@ -21,12 +22,22 @@ export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
 export const MAX_OVERLAY_ITEMS = 10;
 
 /** オーバーレイの配置の既定値（固定の制約なので DEFAULT_CONFIG には入れない） */
-export const OVERLAY_PLACEMENT_DEFAULT = { x: 50, y: 50, scale: 100 } as const;
+export const OVERLAY_PLACEMENT_DEFAULT = { x: 50, y: 50, scale: 100, rotation: 0 } as const;
 export const OVERLAY_PLACEMENT_RANGE = {
   x: { min: -50, max: 150, step: 1 },
   y: { min: -50, max: 150, step: 1 },
   scale: { min: 10, max: 300, step: 1 },
+  rotation: { min: -180, max: 180, step: 1 },
 } as const;
+
+/** 表示枠の余白の選択肢（固定の制約なので DEFAULT_CONFIG には入れない） */
+export const CANVAS_MARGIN_VALUES = ['none', 'wide'] as const;
+
+/**
+ * 余白 'wide' のときの各辺の余白。キャラ画像の幅・高さに対する割合（0.5 = キャラの 50%）。
+ * OVERLAY_PLACEMENT_RANGE の x / y（-50〜150）と一致し、アイテムの中心がどこでもキャンバス内に入る
+ */
+export const CANVAS_MARGIN_WIDE_RATIO = 0.5;
 
 export const FFT_SIZE = 256;
 

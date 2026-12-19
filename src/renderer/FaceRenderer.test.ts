@@ -57,6 +57,10 @@ describe('FaceRenderer', () => {
       drawImage: vi.fn(),
       fillRect: vi.fn(),
       fillText: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
       fillStyle: '',
       font: '',
       textAlign: '',
@@ -157,7 +161,7 @@ describe('FaceRenderer', () => {
       const { renderer } = makeRenderer();
       const spy = vi.spyOn(MockImage.prototype, 'src', 'set');
       await renderer.setOverlays(
-        paths.map((src, i) => ({ id: `o${i}`, src, enabled: true, x: 50, y: 50, scale: 100 })),
+        paths.map((src, i) => ({ id: `o${i}`, src, enabled: true, x: 50, y: 50, scale: 100, rotation: 0 })),
         true,
       );
       const srcs = spy.mock.calls.map(([v]) => v as string);
@@ -522,7 +526,7 @@ describe('FaceRenderer overlays', () => {
 
   type DrawCall = [{ src: string }, number, number, number, number];
   const items = (...defs: [string, boolean?][]): OverlayItem[] =>
-    defs.map(([src, enabled = true], i) => ({ id: `id-${i}`, src, enabled, x: 50, y: 50, scale: 100 }));
+    defs.map(([src, enabled = true], i) => ({ id: `id-${i}`, src, enabled, x: 50, y: 50, scale: 100, rotation: 0 }));
 
   const setup = async () => {
     const canvas = document.createElement('canvas');
@@ -544,6 +548,10 @@ describe('FaceRenderer overlays', () => {
       drawImage: vi.fn(),
       fillRect: vi.fn(),
       fillText: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
       fillStyle: '',
       font: '',
       textAlign: '',
@@ -681,7 +689,7 @@ describe('FaceRenderer overlays', () => {
       }
     }
     const placed = (src: string, p: Partial<OverlayItem> = {}): OverlayItem => ({
-      id: src, src, enabled: true, x: 50, y: 50, scale: 100, ...p,
+      id: src, src, enabled: true, x: 50, y: 50, scale: 100, rotation: 0, ...p,
     });
     const overlayCall = (ctx: { drawImage: ReturnType<typeof vi.fn> }, name: string): number[] => {
       const calls = (ctx.drawImage.mock.calls as unknown as DrawCall[]).filter(c => c[0].src === name);
@@ -707,7 +715,7 @@ describe('FaceRenderer overlays', () => {
     it('小さい素材は位置・倍率に従って中心基準で描かれること', async () => {
       sizes['small'] = [100, 200];
       const { renderer, ctx } = await setup();
-      await renderer.setOverlays([placed('small.png', { x: 25, y: 75, scale: 200 })], true);
+      await renderer.setOverlays([placed('small.png', { x: 25, y: 75, scale: 200, rotation: 0 })], true);
       renderer.updateState({ mouth: 'closed', eye: 'open' });
       // sx = 0.64, sy = 0.24, w = 100*2*0.64 = 128, h = 200*2*0.24 = 96, cx = 160, cy = 360
       const [x, y, w, h] = overlayCall(ctx, 'small.png');
@@ -742,7 +750,7 @@ describe('FaceRenderer overlays', () => {
 
     it('素材の natural サイズが不明なら従来の全面描画にフォールバックすること', async () => {
       const { renderer, ctx } = await setup();
-      await renderer.setOverlays([placed('unknown.png', { x: 10, y: 10, scale: 50 })], true);
+      await renderer.setOverlays([placed('unknown.png', { x: 10, y: 10, scale: 50, rotation: 0 })], true);
       renderer.updateState({ mouth: 'closed', eye: 'open' });
       expect(overlayCall(ctx, 'unknown.png')).toEqual([0, 0, 640, 480]);
     });
@@ -752,7 +760,7 @@ describe('FaceRenderer overlays', () => {
       sizes['face_open'] = [0, 0];
       sizes['small'] = [100, 200];
       const { renderer, ctx } = await setup();
-      await renderer.setOverlays([placed('small.png', { scale: 50 })], true);
+      await renderer.setOverlays([placed('small.png', { scale: 50, rotation: 0 })], true);
       renderer.updateState({ mouth: 'closed', eye: 'open' });
       expect(overlayCall(ctx, 'small.png')).toEqual([0, 0, 640, 480]);
     });
@@ -767,6 +775,156 @@ describe('FaceRenderer overlays', () => {
       const b = overlayCall(ctx, 'small.png');
       expect(b).toEqual(a);
       expect(b[2]).toBeCloseTo(100 * 0.64);
+    });
+  });
+
+  describe('表示枠の余白 (canvasMargin) と回転 (rotation)', () => {
+    // natural サイズを src 名から決める MockImage（face_closed = 1000x2000）
+    const sizes: Record<string, [number, number]> = {};
+    class SizedMockImage {
+      private _src = '';
+      onload: (() => void) | null = null;
+      onerror: ((err: unknown) => void) | null = null;
+      complete = false;
+      naturalWidth = 0;
+      naturalHeight = 0;
+      get src() {
+        return this._src;
+      }
+      set src(value: string) {
+        this._src = value;
+        const key = Object.keys(sizes).find(k => value.includes(k));
+        if (key) [this.naturalWidth, this.naturalHeight] = sizes[key];
+        setTimeout(() => {
+          this.complete = true;
+          this.onload?.();
+        }, 0);
+      }
+    }
+    type FullCtx = {
+      drawImage: ReturnType<typeof vi.fn>;
+      save: ReturnType<typeof vi.fn>;
+      restore: ReturnType<typeof vi.fn>;
+      translate: ReturnType<typeof vi.fn>;
+      rotate: ReturnType<typeof vi.fn>;
+    };
+    const placed = (src: string, p: Partial<OverlayItem> = {}): OverlayItem => ({
+      id: src, src, enabled: true, x: 50, y: 50, scale: 100, rotation: 0, ...p,
+    });
+    const callOf = (ctx: FullCtx, name: string): number[] => {
+      const calls = (ctx.drawImage.mock.calls as unknown as DrawCall[]).filter(c => c[0].src === name);
+      return calls[calls.length - 1].slice(1) as number[];
+    };
+
+    beforeEach(() => {
+      for (const k of Object.keys(sizes)) delete sizes[k];
+      sizes['face_closed'] = [1000, 2000];
+      sizes['face_open'] = [1000, 2000];
+      sizes['small'] = [100, 200];
+      vi.stubGlobal('Image', SizedMockImage);
+      vi.spyOn(performance, 'now').mockReturnValue(0);
+    });
+
+    it("'none'（既定）では顔・アイテムとも従来と同じ引数で描かれること", async () => {
+      const { renderer, ctx } = await setup();
+      await renderer.setOverlays([placed('small.png', { x: 25, y: 75, scale: 200 })], true);
+      renderer.setCanvasMargin('none');
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      expect(callOf(ctx as unknown as FullCtx, 'face_closed.png')).toEqual([0, 0, 640, 480]);
+      // sx = 0.64, sy = 0.24, w = 128, h = 96, 中心 (160, 360)
+      const [x, y, w, h] = callOf(ctx as unknown as FullCtx, 'small.png');
+      expect(x).toBeCloseTo(96);
+      expect(y).toBeCloseTo(312);
+      expect(w).toBeCloseTo(128);
+      expect(h).toBeCloseTo(96);
+    });
+
+    it("'wide' では顔がキャンバス中央に幅・高さとも 1/2 で描かれること", async () => {
+      const { renderer, ctx } = await setup();
+      renderer.setCanvasMargin('wide');
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      expect(callOf(ctx as unknown as FullCtx, 'face_closed.png')).toEqual([160, 120, 320, 240]);
+    });
+
+    it("'wide' ではアイテムの位置・大きさが faceRect 基準になること", async () => {
+      const { renderer, ctx } = await setup();
+      await renderer.setOverlays([placed('small.png', { x: 25, y: 75, scale: 200 })], true);
+      renderer.setCanvasMargin('wide');
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      // faceRect = (160, 120, 320, 240)。w = 100*2*0.32 = 64, h = 200*2*0.12 = 48, cx = 240, cy = 300
+      const [x, y, w, h] = callOf(ctx as unknown as FullCtx, 'small.png');
+      expect(w).toBeCloseTo(64);
+      expect(h).toBeCloseTo(48);
+      expect(x).toBeCloseTo(240 - 32);
+      expect(y).toBeCloseTo(300 - 24);
+    });
+
+    it("'wide' で x / y が範囲端（-50 / 150）でもアイテムの中心がキャンバス内に入ること", async () => {
+      const { renderer, ctx } = await setup();
+      await renderer.setOverlays([placed('small.png', { x: -50, y: 150 })], true);
+      renderer.setCanvasMargin('wide');
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      const [x, y, w, h] = callOf(ctx as unknown as FullCtx, 'small.png');
+      expect(x + w / 2).toBeCloseTo(0);
+      expect(y + h / 2).toBeCloseTo(480);
+    });
+
+    it("'wide' で素材サイズ不明なら faceRect 全面にフォールバックすること", async () => {
+      const { renderer, ctx } = await setup();
+      await renderer.setOverlays([placed('unknown.png')], true);
+      renderer.setCanvasMargin('wide');
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      expect(callOf(ctx as unknown as FullCtx, 'unknown.png')).toEqual([160, 120, 320, 240]);
+    });
+
+    it('sway の振れ幅は faceRect の高さ基準であること', async () => {
+      const { renderer, ctx } = await setup();
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      renderer.setSway(5, 2000);
+      renderer.setCanvasMargin('wide');
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      // faceRect の高さ 240px の 5% = 12px（'none' では 480px の 5% = 24px）
+      expect(callOf(ctx as unknown as FullCtx, 'face_closed.png')[1]).toBeCloseTo(120 + 12);
+    });
+
+    it('rotation != 0 で save → translate(中心) → rotate(ラジアン) → 中心基準の drawImage → restore の順に呼ばれること', async () => {
+      const { renderer, ctx } = await setup();
+      const c = ctx as unknown as FullCtx;
+      await renderer.setOverlays([placed('small.png', { rotation: 90 })], true);
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      // 'none': w = 100*0.64 = 64, h = 200*0.24 = 48, 中心 (320, 240)
+      expect(c.save).toHaveBeenCalledTimes(1);
+      expect(c.restore).toHaveBeenCalledTimes(1);
+      expect(c.translate).toHaveBeenLastCalledWith(320, 240);
+      expect(c.rotate).toHaveBeenLastCalledWith(Math.PI / 2);
+      const [x, y, w, h] = callOf(c, 'small.png');
+      expect(x).toBeCloseTo(-32);
+      expect(y).toBeCloseTo(-24);
+      expect(w).toBeCloseTo(64);
+      expect(h).toBeCloseTo(48);
+      const order = [c.save, c.translate, c.rotate, c.restore].map(f => f.mock.invocationCallOrder[0]);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    });
+
+    it('負の角度は負のラジアンで回り、wide では中心が faceRect 基準になること', async () => {
+      const { renderer, ctx } = await setup();
+      const c = ctx as unknown as FullCtx;
+      await renderer.setOverlays([placed('small.png', { rotation: -45, x: 25, y: 75 })], true);
+      renderer.setCanvasMargin('wide');
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      expect(c.rotate).toHaveBeenLastCalledWith((-45 * Math.PI) / 180);
+      expect(c.translate).toHaveBeenLastCalledWith(240, 300);
+    });
+
+    it('rotation = 0 では save / translate / rotate / restore が呼ばれないこと', async () => {
+      const { renderer, ctx } = await setup();
+      const c = ctx as unknown as FullCtx;
+      await renderer.setOverlays([placed('small.png')], true);
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      expect(c.save).not.toHaveBeenCalled();
+      expect(c.translate).not.toHaveBeenCalled();
+      expect(c.rotate).not.toHaveBeenCalled();
+      expect(c.restore).not.toHaveBeenCalled();
     });
   });
 

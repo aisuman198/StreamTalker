@@ -102,6 +102,7 @@ interface AppConfig {
   blinkIntervalBase: number;       // 瞬き間隔の基準値 (ms)
   blinkIntervalVariance: number;   // 瞬き間隔のばらつき (ms)
   blinkTransitionDuration: number; // 瞬き遷移時間 (ms)
+  canvasMargin: 'none' | 'wide';   // 表示枠の余白（'wide' = キャラの周囲に上下左右 1/2 個分）
   overlaysEnabled: boolean;        // 装飾アイテム全体の ON/OFF
   overlays: OverlayItem[];         // 装飾アイテム（配列順 = 重ね順、後ろほど手前）
 }
@@ -113,6 +114,7 @@ interface OverlayItem {
   x: number;        // 中心の横位置 %（キャラ画像の幅比、50 = 中央）
   y: number;        // 中心の縦位置 %
   scale: number;    // 大きさ %（100 = 素材 1px がキャラ画像 1px）
+  rotation: number; // 回転（度、時計回りが正、中心が軸。-180〜180、既定 0）
 }
 ```
 
@@ -132,12 +134,16 @@ export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
   blinkIntervalBase: 4000,
   blinkIntervalVariance: 2000,
   blinkTransitionDuration: 80,
+  canvasMargin: 'none',
   overlaysEnabled: true,
   overlays: [],
 };
 
 // 上限枚数は別定数（DEFAULT_CONFIG には入れない）
 export const MAX_OVERLAY_ITEMS = 10;
+// 配置の既定値 { x: 50, y: 50, scale: 100, rotation: 0 } と範囲（rotation は -180〜180）
+// 余白 'wide' の各辺の余白（キャラ幅・高さ比）。選択肢は CANVAS_MARGIN_VALUES
+export const CANVAS_MARGIN_WIDE_RATIO = 0.5;
 ```
 
 **重要**: すべてのデフォルト値は `DEFAULT_CONFIG` から参照すること。ハードコードしない。
@@ -263,7 +269,10 @@ window.addEventListener('beforeunload', () => clearInterval(debugTimer));
 - `server.ts` の `rewriteImagePaths` は `overlays[].src` も `/api/image` URL に書き換える
 - `applyRendererConfig` は世代カウンタで、最後の呼び出しだけが適用を完了する
 - `OverlayPicker` の対応拡張子は `server.ts` の `IMAGE_EXTENSIONS` と揃える
-- 配置は `x` / `y` / `scale`（既定 50/50/100、範囲は `OVERLAY_PLACEMENT_DEFAULT` / `OVERLAY_PLACEMENT_RANGE`）。`drawOverlays` は `closed_open`（`setImageConfig` で解決済み URL を保持）のピクセル空間で描く。natural サイズ不明時は全面描画にフォールバック
+- 配置は `x` / `y` / `scale` / `rotation`（既定 50/50/100/0、範囲は `OVERLAY_PLACEMENT_DEFAULT` / `OVERLAY_PLACEMENT_RANGE`）。`drawOverlays` は `closed_open`（`setImageConfig` で解決済み URL を保持）のピクセル空間で描く。natural サイズ不明時は `faceRect` 全面描画にフォールバック
+- 表示枠の余白 `canvasMargin`（`'none'` | `'wide'`、既定 `'none'`）: `FaceRenderer.faceRect()` が顔を描く矩形を 1 か所で計算（`'none'` = キャンバス全体、`'wide'` = 中央に幅・高さ 1/2、k = 1/(1+2×`CANVAS_MARGIN_WIDE_RATIO`)）。顔・アイテム位置・大きさ・sway 振れ幅（rect.h 基準）すべてが faceRect を使う。正規化は `normalizeCanvasMargin`（`shared/overlays.ts`）。UI はパラメータータブのチェックボックス（保存ボタン）。ON 時は OBS ブラウザソースの幅・高さを 2 倍にする
+- 回転 `rotation`: 0 以外のときだけ save → translate(中心) → rotate(ラジアン) → 中心基準 drawImage → restore。0 のときの drawImage 引数は従来通り。control の `overlaySignature` に rotation を含める
+- テスト件数: 330 件
 - アイテムタブの操作はすべて即時自動保存（`onChange` 1 本、overlays と overlaysEnabled だけ送る、約 50ms スロットル、失敗時は 1000ms 間隔で最大 5 回再送）。保存ボタンは保留中の自動保存を取り消して `currentConfig` 全体を送る
 - `CONFIG_UPDATED` は書き込みの送信元（設定画面）には送られず、設定画面に届くのは外部更新だけ。ピッカーは未送信の変更または送信中の書き込みがある間は `setValue` しない。保存ボタンが失敗したら取り消した自動保存を再送する
 
@@ -289,6 +298,10 @@ HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
   drawImage: vi.fn(),
   fillRect: vi.fn(),
   fillText: vi.fn(),
+  save: vi.fn(),
+  restore: vi.fn(),
+  translate: vi.fn(),
+  rotate: vi.fn(),
   fillStyle: '',
   font: '',
   textAlign: '',

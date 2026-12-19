@@ -1,5 +1,5 @@
-import type { FaceState, ImageConfig, MouthState, EyeState, OverlayItem } from '../shared/types.js';
-import { DEFAULT_CONFIG, PREVIEW_SERVER_PORT } from '../shared/constants';
+import type { CanvasMargin, FaceState, ImageConfig, MouthState, EyeState, OverlayItem } from '../shared/types.js';
+import { CANVAS_MARGIN_WIDE_RATIO, DEFAULT_CONFIG, PREVIEW_SERVER_PORT } from '../shared/constants';
 import { isLocalAbsolutePath } from '../shared/pathUtils';
 
 /**
@@ -22,6 +22,14 @@ export interface DebugInfo {
   speaking: boolean;
 }
 
+/** キャラを描く矩形（キャンバス座標、px） */
+export interface FaceRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export class FaceRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -36,7 +44,8 @@ export class FaceRenderer {
   private debugInfo: DebugInfo | null = null;
   private swayAmplitudePercent: number = DEFAULT_CONFIG.swayAmplitudePercent;
   private swayPeriodMs: number = DEFAULT_CONFIG.swayPeriodMs;
-  private overlays: { resolvedSrc: string; enabled: boolean; x: number; y: number; scale: number }[] = [];
+  private overlays: { resolvedSrc: string; enabled: boolean; x: number; y: number; scale: number; rotation: number }[] = [];
+  private canvasMargin: CanvasMargin = DEFAULT_CONFIG.canvasMargin;
   private overlaysEnabled: boolean = DEFAULT_CONFIG.overlaysEnabled;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -65,6 +74,7 @@ export class FaceRenderer {
         x: item.x,
         y: item.y,
         scale: item.scale,
+        rotation: item.rotation ?? 0,
       }));
     this.overlaysEnabled = enabled;
     await Promise.allSettled(this.overlays.map(o => this.loadImage(o.resolvedSrc)));
@@ -128,7 +138,13 @@ export class FaceRenderer {
     this.draw();
   }
 
-  // 上下揺れの振れ幅（Canvas の高さに対する %）と 1 往復の時間 (ms) を設定
+  // 表示枠の余白を設定して即座に再描画
+  setCanvasMargin(margin: CanvasMargin): void {
+    this.canvasMargin = margin;
+    this.draw();
+  }
+
+  // 上下揺れの振れ幅（キャラ画像の高さに対する %）と 1 往復の時間 (ms) を設定
   setSway(amplitudePercent: number, periodMs: number): void {
     this.swayAmplitudePercent = amplitudePercent;
     this.swayPeriodMs = periodMs;
@@ -141,18 +157,30 @@ export class FaceRenderer {
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  // 現在時刻における上下揺れのオフセット (px)。振れ幅は Canvas の高さに対する割合で指定し、OBS とプレビューで見た目を揃える
-  private currentSwayOffset(): number {
-    const amplitudePx = this.canvas.height * this.swayAmplitudePercent / 100;
+  /**
+   * キャラを描く矩形。'none' はキャンバス全体、'wide' は各辺にキャラ幅・高さの
+   * CANVAS_MARGIN_WIDE_RATIO ぶんの余白を取り、キャンバス中央に縮めて置く
+   */
+  private faceRect(): FaceRect {
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    if (this.canvasMargin !== 'wide') return { x: 0, y: 0, w: W, h: H };
+    const k = 1 / (1 + 2 * CANVAS_MARGIN_WIDE_RATIO);
+    const w = W * k;
+    const h = H * k;
+    return { x: (W - w) / 2, y: (H - h) / 2, w, h };
+  }
+
+  // 現在時刻における上下揺れのオフセット (px)。振れ幅はキャラ画像（faceRect）の高さに対する割合で指定し、OBS とプレビューで見た目を揃える
+  private currentSwayOffset(rect: FaceRect): number {
+    const amplitudePx = rect.h * this.swayAmplitudePercent / 100;
     return swayOffset(performance.now(), amplitudePx, this.swayPeriodMs);
   }
 
   // 装飾アイテムを配列順（後ろほど手前）に、顔と同じ offsetY で描画
   // 配置はキャラ画像（基準画像）のピクセル空間に対する x / y (%) と scale (%) で決める
-  private drawOverlays(offsetY: number, faceImg: HTMLImageElement): void {
+  private drawOverlays(offsetY: number, faceImg: HTMLImageElement, rect: FaceRect): void {
     if (!this.overlaysEnabled) return;
-    const W = this.canvas.width;
-    const H = this.canvas.height;
     const refCached = this.refImageUrl ? this.imageCache.get(this.refImageUrl) : undefined;
     const ref = refCached?.complete ? refCached : faceImg;
     const refW = ref.naturalWidth;
@@ -164,13 +192,24 @@ export class FaceRenderer {
       if (!img?.complete) continue;
       if (refValid && img.naturalWidth > 0 && img.naturalHeight > 0) {
         const k = overlay.scale / 100;
-        const w = img.naturalWidth * k * (W / refW);
-        const h = img.naturalHeight * k * (H / refH);
-        const cx = (overlay.x / 100) * W;
-        const cy = (overlay.y / 100) * H + offsetY;
-        this.ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+        const w = img.naturalWidth * k * (rect.w / refW);
+        const h = img.naturalHeight * k * (rect.h / refH);
+        const cx = rect.x + (overlay.x / 100) * rect.w;
+        const cy = rect.y + (overlay.y / 100) * rect.h + offsetY;
+        if (overlay.rotation !== 0) {
+          this.ctx.save();
+          try {
+            this.ctx.translate(cx, cy);
+            this.ctx.rotate((overlay.rotation * Math.PI) / 180);
+            this.ctx.drawImage(img, -w / 2, -h / 2, w, h);
+          } finally {
+            this.ctx.restore();
+          }
+        } else {
+          this.ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+        }
       } else {
-        this.ctx.drawImage(img, 0, offsetY, W, H);
+        this.ctx.drawImage(img, rect.x, rect.y + offsetY, rect.w, rect.h);
       }
     }
   }
@@ -192,9 +231,10 @@ export class FaceRenderer {
     if (url) {
       const img = this.imageCache.get(url);
       if (img?.complete) {
-        const offsetY = this.currentSwayOffset();
-        this.ctx.drawImage(img, 0, offsetY, this.canvas.width, this.canvas.height);
-        this.drawOverlays(offsetY, img);
+        const rect = this.faceRect();
+        const offsetY = this.currentSwayOffset(rect);
+        this.ctx.drawImage(img, rect.x, rect.y + offsetY, rect.w, rect.h);
+        this.drawOverlays(offsetY, img, rect);
       }
     }
 

@@ -44,8 +44,8 @@ function makeConfig(): AppConfig {
     ...DEFAULT_CONFIG,
     images: { closed_open: '/a.png', open_open: '/b.png' },
     overlays: [
-      { id: 'o1', src: '/items/hat.png', enabled: true, x: 50, y: 50, scale: 100 },
-      { id: 'o2', src: '/items/ribbon.png', enabled: true, x: 50, y: 50, scale: 100 },
+      { id: 'o1', src: '/items/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 },
+      { id: 'o2', src: '/items/ribbon.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 },
     ],
     overlaysEnabled: true,
   };
@@ -504,6 +504,31 @@ describe('control/index.ts と OverlayPicker の配線', () => {
         expect(sliderOf('o1', 'x').value).toBe('90');
       }
     );
+  });
+
+  it('余白の切り替えは保存ボタンで canvasMargin が送られ、初期値が画面に渡ること', async () => {
+    await boot({ ...makeConfig(), canvasMargin: 'wide' });
+    const toggle = document.getElementById('toggle-canvas-margin') as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change'));
+    expect(mocks.setConfig).not.toHaveBeenCalled(); // パラメータータブは保存ボタンで保存
+    await save();
+    expect(sent(0).canvasMargin).toBe('none');
+  });
+
+  it('回転の変更はアイテムタブの自動保存に乗り、外部更新の rotation 差分で画面が更新されること', async () => {
+    await boot(makeConfig());
+    openRow('o1');
+    const slider = document.querySelector<HTMLInputElement>('.overlay-item[data-id="o1"] .overlay-range[data-field="rotation"]')!;
+    slider.value = '45';
+    slider.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.store.overlays[0].rotation).toBe(45);
+    externalUpdate({ ...makeConfig(), overlays: [{ ...makeConfig().overlays[0], rotation: -30 }, makeConfig().overlays[1]], canvasMargin: 'wide' });
+    const num = document.querySelector<HTMLInputElement>('.overlay-item[data-id="o1"] .overlay-number[data-field="rotation"]')!;
+    expect(num.value).toBe('-30');
+    expect((document.getElementById('toggle-canvas-margin') as HTMLInputElement).checked).toBe(true);
   });
 
   it('overlays を持たない旧設定でも空で初期化され、DEFAULT_CONFIG.overlays は不変であること', async () => {

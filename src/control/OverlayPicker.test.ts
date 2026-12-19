@@ -57,8 +57,8 @@ describe('OverlayPicker', () => {
     it('行数・順序・ファイル名・サムネイル src が表示されること', () => {
       const p = create({
         initialOverlays: [
-          { id: 'a', src: '/Users/x/hat.png', enabled: true, x: 50, y: 50, scale: 100 },
-          { id: 'b', src: 'C:\\Users\\x\\ribbon.png', enabled: false, x: 50, y: 50, scale: 100 },
+          { id: 'a', src: '/Users/x/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 },
+          { id: 'b', src: 'C:\\Users\\x\\ribbon.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0 },
         ],
       });
       expect(ids(p)).toEqual(['a', 'b']);
@@ -221,7 +221,7 @@ describe('OverlayPicker', () => {
       expect(a).not.toBe(b);
       expect(a.overlays).not.toBe(b.overlays);
       a.overlays[0].enabled = false;
-      a.overlays.push({ id: 'x', src: '/x.png', enabled: true, x: 50, y: 50, scale: 100 });
+      a.overlays.push({ id: 'x', src: '/x.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 });
       expect(p.getValue().overlays).toHaveLength(2);
       expect(p.getValue().overlays[0].enabled).toBe(true);
     });
@@ -311,7 +311,7 @@ describe('OverlayPicker', () => {
 
     it('初期は閉じており、開くと 3 項目のスライダーと数値欄が範囲・値つきで出ること', () => {
       const p = create({
-        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 20, y: 30, scale: 150 }],
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 20, y: 30, scale: 150, rotation: 0 }],
       });
       expect(panels(p)).toHaveLength(0);
       expect(ptoggle(p, 'a').getAttribute('aria-expanded')).toBe('false');
@@ -396,7 +396,7 @@ describe('OverlayPicker', () => {
 
     it('リセットで 3 項目が既定値に戻り、onChange に渡ること', () => {
       const p = create({
-        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30 }],
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30, rotation: 0 }],
       });
       ptoggle(p, 'a').click();
       (p.getElement().querySelector('.overlay-placement-reset') as HTMLButtonElement).click();
@@ -405,6 +405,51 @@ describe('OverlayPicker', () => {
       expect(num(p, 'a', 'scale').value).toBe(String(OVERLAY_PLACEMENT_DEFAULT.scale));
       expect(lastValue().overlays[0]).toMatchObject(OVERLAY_PLACEMENT_DEFAULT);
       expect(onChangeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('回転は -180〜180 / °単位のスライダーと数値欄があり、操作で値が変わり onChange が呼ばれること', () => {
+      const p = create({ initialOverlays: items(1) });
+      ptoggle(p, 'id-0').click();
+      expect(range(p, 'id-0', 'rotation').min).toBe('-180');
+      expect(range(p, 'id-0', 'rotation').max).toBe('180');
+      expect(range(p, 'id-0', 'rotation').value).toBe('0');
+      expect(p.getElement().querySelector('.overlay-placement')!.textContent).toContain('°');
+      slide(range(p, 'id-0', 'rotation'), 45);
+      expect(num(p, 'id-0', 'rotation').value).toBe('45');
+      expect(lastValue().overlays[0].rotation).toBe(45);
+      commit(num(p, 'id-0', 'rotation'), '-90');
+      expect(range(p, 'id-0', 'rotation').value).toBe('-90');
+      expect(lastValue().overlays[0].rotation).toBe(-90);
+      expect(onChangeMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('回転の範囲外は丸められ、スライダー操作中に行の DOM を作り直さないこと', () => {
+      const p = create({ initialOverlays: items(1) });
+      ptoggle(p, 'id-0').click();
+      commit(num(p, 'id-0', 'rotation'), '999');
+      expect(num(p, 'id-0', 'rotation').value).toBe('180');
+      expect(lastValue().overlays[0].rotation).toBe(180);
+      commit(num(p, 'id-0', 'rotation'), '-999');
+      expect(lastValue().overlays[0].rotation).toBe(-180);
+      commit(num(p, 'id-0', 'rotation'), '10.4');
+      expect(lastValue().overlays[0].rotation).toBe(10);
+      const slider = range(p, 'id-0', 'rotation');
+      const row = rows(p)[0];
+      slide(slider, 20);
+      slide(slider, 30);
+      expect(range(p, 'id-0', 'rotation')).toBe(slider);
+      expect(rows(p)[0]).toBe(row);
+    });
+
+    it('リセットで回転も 0 に戻ること。新規アイテムの回転は 0', () => {
+      const p = create({
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30, rotation: 77 }],
+      });
+      ptoggle(p, 'a').click();
+      expect(num(p, 'a', 'rotation').value).toBe('77');
+      (p.getElement().querySelector('.overlay-placement-reset') as HTMLButtonElement).click();
+      expect(num(p, 'a', 'rotation').value).toBe('0');
+      expect(lastValue().overlays[0].rotation).toBe(0);
     });
 
     it('開いている行は並べ替え・個別トグルで作り直しても開いたままであること', () => {
@@ -437,7 +482,7 @@ describe('OverlayPicker', () => {
       const p = create({ initialOverlays: items(2) });
       ptoggle(p, 'id-0').click();
       p.setValue({
-        overlays: [{ id: 'id-0', src: '/path/item0.png', enabled: true, x: 11, y: 22, scale: 33 }],
+        overlays: [{ id: 'id-0', src: '/path/item0.png', enabled: true, x: 11, y: 22, scale: 33, rotation: 0 }],
       });
       expect(range(p, 'id-0', 'x').value).toBe('11');
       expect(num(p, 'id-0', 'scale').value).toBe('33');

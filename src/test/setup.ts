@@ -68,5 +68,9 @@ if (typeof HTMLCanvasElement !== 'undefined') {
     textAlign: '',
     textBaseline: '',
     fillText: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    translate: vi.fn(),
+    rotate: vi.fn(),
   }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
 }
