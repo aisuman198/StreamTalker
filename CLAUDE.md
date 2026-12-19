@@ -20,7 +20,7 @@
 ## よく使うコマンド
 
 ```bash
-npm test        # テスト実行（233件）
+npm test        # テスト実行（290件）
 npm run build   # ビルド
 npm start       # アプリ起動
 ```
@@ -55,7 +55,7 @@ main プロセス
 コントロールUI → ipcClient.setConfig()
   → ipcHandlers.ts（CONFIG_SET）
     → configStore.setAll()
-    → BrowserWindow.getAllWindows().forEach → CONFIG_UPDATED ブロードキャスト
+    → BrowserWindow.getAllWindows().forEach → CONFIG_UPDATED ブロードキャスト（送信元ウィンドウは除く）
       → プレビューウィンドウ受信 → applyRendererConfig()
 ```
 
@@ -84,11 +84,11 @@ src/
     SettingsPanel.ts  # スライダー設定 UI
     AudioDeviceSelector.ts  # マイクデバイス選択
     ImagePicker.ts    # 顔画像選択
-    OverlayPicker.ts  # 装飾アイテム（オーバーレイ）の追加・並べ替え・ON/OFF UI
+    OverlayPicker.ts  # 装飾アイテム（オーバーレイ）の追加・並べ替え・ON/OFF・配置（位置・大きさ）UI
     tabs.ts           # 設定画面のタブ切り替え（画像 / アイテム / パラメーター）
   shared/
     types.ts          # AppConfig, FaceState, ImageConfig, ImageStateKey, OverlayItem
-    constants.ts      # DEFAULT_CONFIG, MAX_OVERLAY_ITEMS, FFT_SIZE, PREVIEW_SERVER_PORT
+    constants.ts      # DEFAULT_CONFIG, MAX_OVERLAY_ITEMS, OVERLAY_PLACEMENT_DEFAULT / RANGE, FFT_SIZE, PREVIEW_SERVER_PORT
     overlays.ts       # normalizeOverlays / normalizeOverlaysEnabled（main / renderer 共用の正規化）
     ipcEvents.ts      # IPC チャンネル名定数
   test/
@@ -116,6 +116,9 @@ interface OverlayItem {
   id: string;       // 行を見分ける一意 ID
   src: string;      // 画像の絶対パス（/api/config 応答では /api/image の URL に書き換え済み）
   enabled: boolean; // アイテムごとの ON/OFF
+  x: number;        // アイテム中心の横位置。キャラ画像（closed_open）の幅に対する %（50 = 中央）
+  y: number;        // アイテム中心の縦位置。キャラ画像の高さに対する %
+  scale: number;    // 大きさ %。100 で素材の 1px がキャラ画像の 1px と同じ大きさ
 }
 
 interface AppConfig {
@@ -157,6 +160,14 @@ export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
 
 // 上限枚数は固定の制約なので DEFAULT_CONFIG には入れず別定数にする
 export const MAX_OVERLAY_ITEMS = 10;
+
+// 配置の既定値と範囲（これも固定の制約なので DEFAULT_CONFIG には入れない）
+export const OVERLAY_PLACEMENT_DEFAULT = { x: 50, y: 50, scale: 100 } as const;
+export const OVERLAY_PLACEMENT_RANGE = {
+  x: { min: -50, max: 150, step: 1 },
+  y: { min: -50, max: 150, step: 1 },
+  scale: { min: 10, max: 300, step: 1 },
+} as const;
 ```
 
 ---
@@ -307,15 +318,18 @@ rAF ループはアニメーション継続と Canvas の維持を目的とす�
 
 ### 装飾アイテム（オーバーレイ）
 
-アバターの手前に重ねる透過画像（最大 `MAX_OVERLAY_ITEMS` = 10 枚）。口・目の状態に関係なく位置固定で、sway には追従する。
+アバターの手前に重ねる透過画像（最大 `MAX_OVERLAY_ITEMS` = 10 枚）。口・目の状態に関係なく位置固定で、sway には追従する。素材の大きさは問わず、アイテムごとの `x` / `y` / `scale` で配置する。
 
-- **描画**: `FaceRenderer.draw()` で sway の `offsetY` を `currentSwayOffset()` で 1 回だけ計算し、顔と全オーバーレイで共有する。顔を描けたフレームだけ `drawOverlays(offsetY)` を呼ぶ（配列順に描画 = 後ろほど手前）
+- **配置の描画**: `drawOverlays` は基準画像（`closed_open` の解決済み URL を `setImageConfig` で 1 回だけ計算して保持）のピクセル空間で配置する。素材の幅 × `scale`% × (キャンバス幅 / 基準画像の幅) の大きさで、中心を (`x`% × 幅, `y`% × 高さ + sway の offsetY) に置く。基準画像か素材の natural サイズが取れないときは従来どおりキャンバス全面に描く。`x` / `y` / `scale` を持たない保存済みデータは `normalizeOverlays` が既定値で補完する
+- **描画**: `FaceRenderer.draw()` で sway の `offsetY` を `currentSwayOffset()` で 1 回だけ計算し、顔と全オーバーレイで共有する。顔を描けたフレームだけ `drawOverlays(offsetY, faceImg)` を呼ぶ（配列順に描画 = 後ろほど手前）
 - **配列は丸ごと置き換え**: `overlays` は配列なので control 側ではマージせず丸ごと置き換える。`DEFAULT_CONFIG.overlays` は共有配列なので書き換えない（コピーして使う）
 - **正規化の一元化**: `normalizeOverlays` / `normalizeOverlaysEnabled`（`shared/overlays.ts`）に集約。`configStore` の `getAll` / `setAll` と `applyRendererConfig` で使う
 - **OBS 対応**: `server.ts` の `rewriteImagePaths` は `images` に加えて `overlays[].src` も `/api/image` URL に書き換える
 - **世代カウンタ**: `applyRendererConfig` は renderer ごとの世代カウンタを持ち、画像ロード中に新しい呼び出しが来たら古い呼び出しは適用せず、最後の呼び出しだけが適用を完了する
 - **対応拡張子**: `OverlayPicker` の `SUPPORTED_EXTENSIONS` は `server.ts` の `IMAGE_EXTENSIONS` と揃える必要がある（片方だけ変えると対象外が 403 で表示されない）
-- **反映タイミング**: 設定画面の変更は保存ボタン押下時に反映される
+- **反映タイミング**: アイテムタブの操作（追加・削除・並べ替え・個別 / 全体 ON/OFF・x / y / scale・リセット）はすべて即時に自動保存される（保存ボタン不要）。他タブ（画像・パラメーター）は従来どおり保存ボタン。OBS には既存のポーリング（3 秒）で反映される
+- **自動保存（`control/index.ts`）**: `OverlayPicker` の `onChange` 1 本で、`overlays` と `overlaysEnabled` だけを `setConfig` に送る（他タブの未保存の編集を巻き込まない）。約 50ms のスロットル（最初は即送信、以降は末尾の値を必ず送る）。失敗時はエラー表示し、1000ms 間隔で最大 5 回再送する（新しい変更・保存ボタンでやり直し）。保存ボタンは送信前に保留中の自動保存を取り消し、`currentConfig` 全体を送る。`beforeunload` で保留中の自動保存を送ってからタイマーを止める
+- **CONFIG_UPDATED の扱い**: `CONFIG_SET` のブロードキャストは送信元のウィンドウ（設定画面）を除いて送る。設定を書き込むのは設定画面だけなので、設定画面に届く通知は「自分以外による更新（外部更新）」だけで、書き込みの種別の対応づけは不要。外部更新は他コンポーネントと `currentConfig` に反映する。`OverlayPicker` は「未送信の変更がある」または「書き込みが送信中」の間は `setValue` せず、`currentConfig` の overlays もピッカーの現在値を保つ。内容が同じなら DOM を作り直さない。保存ボタンが失敗したときは、取り消した自動保存（未送信だった overlays）を未送信扱いに戻して再送する。`ConfigStore.setAll` は正規化後のオブジェクトを `store.set(object)` で 1 回にまとめて書き込む
 
 ### 画像フォールバックロジック
 
