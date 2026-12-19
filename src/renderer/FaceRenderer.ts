@@ -28,13 +28,15 @@ export class FaceRenderer {
   private imageCache = new Map<string, HTMLImageElement>();
   private currentState: FaceState | null = null;
   private imageConfig: ImageConfig | null = null;
+  /** 装飾アイテムの配置基準（closed_open）の解決済み URL。setImageConfig で 1 回だけ計算する */
+  private refImageUrl: string | null = null;
   private animFrameId: number | null = null;
   private backgroundColor: string = DEFAULT_CONFIG.backgroundColor;
   private transparentBackground: boolean = DEFAULT_CONFIG.transparentBackground;
   private debugInfo: DebugInfo | null = null;
   private swayAmplitudePercent: number = DEFAULT_CONFIG.swayAmplitudePercent;
   private swayPeriodMs: number = DEFAULT_CONFIG.swayPeriodMs;
-  private overlays: { resolvedSrc: string; enabled: boolean }[] = [];
+  private overlays: { resolvedSrc: string; enabled: boolean; x: number; y: number; scale: number }[] = [];
   private overlaysEnabled: boolean = DEFAULT_CONFIG.overlaysEnabled;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -47,6 +49,7 @@ export class FaceRenderer {
   // 画像設定を更新（設定変更時に呼ぶ）
   async setImageConfig(config: ImageConfig): Promise<void> {
     this.imageConfig = config;
+    this.refImageUrl = config.closed_open ? this.toSrc(config.closed_open) : null;
     // 設定された画像をプリロード（一部失敗しても他の画像は継続してロード）
     const urls = Object.values(config).filter(Boolean) as string[];
     await Promise.allSettled(urls.map(url => this.loadImage(url)));
@@ -56,7 +59,13 @@ export class FaceRenderer {
   async setOverlays(items: readonly OverlayItem[], enabled: boolean): Promise<void> {
     this.overlays = items
       .filter(item => item.src)
-      .map(item => ({ resolvedSrc: this.toSrc(item.src), enabled: item.enabled }));
+      .map(item => ({
+        resolvedSrc: this.toSrc(item.src),
+        enabled: item.enabled,
+        x: item.x,
+        y: item.y,
+        scale: item.scale,
+      }));
     this.overlaysEnabled = enabled;
     await Promise.allSettled(this.overlays.map(o => this.loadImage(o.resolvedSrc)));
     this.draw();
@@ -139,13 +148,29 @@ export class FaceRenderer {
   }
 
   // 装飾アイテムを配列順（後ろほど手前）に、顔と同じ offsetY で描画
-  private drawOverlays(offsetY: number): void {
+  // 配置はキャラ画像（基準画像）のピクセル空間に対する x / y (%) と scale (%) で決める
+  private drawOverlays(offsetY: number, faceImg: HTMLImageElement): void {
     if (!this.overlaysEnabled) return;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const refCached = this.refImageUrl ? this.imageCache.get(this.refImageUrl) : undefined;
+    const ref = refCached?.complete ? refCached : faceImg;
+    const refW = ref.naturalWidth;
+    const refH = ref.naturalHeight;
+    const refValid = refW > 0 && refH > 0;
     for (const overlay of this.overlays) {
       if (!overlay.enabled) continue;
       const img = this.imageCache.get(overlay.resolvedSrc);
-      if (img?.complete) {
-        this.ctx.drawImage(img, 0, offsetY, this.canvas.width, this.canvas.height);
+      if (!img?.complete) continue;
+      if (refValid && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const k = overlay.scale / 100;
+        const w = img.naturalWidth * k * (W / refW);
+        const h = img.naturalHeight * k * (H / refH);
+        const cx = (overlay.x / 100) * W;
+        const cy = (overlay.y / 100) * H + offsetY;
+        this.ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+      } else {
+        this.ctx.drawImage(img, 0, offsetY, W, H);
       }
     }
   }
@@ -169,7 +194,7 @@ export class FaceRenderer {
       if (img?.complete) {
         const offsetY = this.currentSwayOffset();
         this.ctx.drawImage(img, 0, offsetY, this.canvas.width, this.canvas.height);
-        this.drawOverlays(offsetY);
+        this.drawOverlays(offsetY, img);
       }
     }
 

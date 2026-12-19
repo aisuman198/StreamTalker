@@ -52,8 +52,8 @@ export class ConfigStore {
     if ('overlaysEnabled' in normalized) {
       normalized.overlaysEnabled = normalizeOverlaysEnabled(normalized.overlaysEnabled);
     }
-    for (const [key, value] of Object.entries(normalized)) {
-      this.store.set(key as keyof AppConfig, value as AppConfig[keyof AppConfig]);
-    }
+    // 1 回の書き込みにまとめる（キーごとに set するとそのたびにファイルへ同期書き込みされる）
+    if (Object.keys(normalized).length === 0) return;
+    this.store.set(normalized);
   }
 }

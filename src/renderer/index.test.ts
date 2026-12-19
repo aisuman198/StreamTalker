@@ -39,8 +39,8 @@ describe('applyRendererConfig', () => {
     expect(renderer.setOverlays).toHaveBeenCalledTimes(1);
     expect(renderer.setOverlays).toHaveBeenCalledWith(
       [
-        { id: 'x', src: 'o1.png', enabled: false },
-        { id: 'overlay-1', src: 'o2.png', enabled: true },
+        { id: 'x', src: 'o1.png', enabled: false, x: 50, y: 50, scale: 100 },
+        { id: 'overlay-1', src: 'o2.png', enabled: true, x: 50, y: 50, scale: 100 },
       ],
       false,
     );
@@ -66,13 +66,13 @@ describe('applyRendererConfig', () => {
       ...DEFAULT_CONFIG,
       images,
       overlaysEnabled: true,
-      overlays: [{ id: 'old', src: 'old.png', enabled: true }],
+      overlays: [{ id: 'old', src: 'old.png', enabled: true, x: 50, y: 50, scale: 100 }],
     } as unknown as AppConfig;
     const second = {
       ...DEFAULT_CONFIG,
       images,
       overlaysEnabled: false,
-      overlays: [{ id: 'new', src: 'new.png', enabled: true }],
+      overlays: [{ id: 'new', src: 'new.png', enabled: true, x: 50, y: 50, scale: 100 }],
     } as unknown as AppConfig;
 
     const p1 = applyRendererConfig(asRenderer(renderer), first);
@@ -82,7 +82,7 @@ describe('applyRendererConfig', () => {
 
     expect(renderer.setOverlays).toHaveBeenCalledTimes(1);
     expect(renderer.setOverlays.mock.calls.at(-1)).toEqual([
-      [{ id: 'new', src: 'new.png', enabled: true }],
+      [{ id: 'new', src: 'new.png', enabled: true, x: 50, y: 50, scale: 100 }],
       false,
     ]);
     expect(renderer.setBackgroundColor).toHaveBeenCalledTimes(1);

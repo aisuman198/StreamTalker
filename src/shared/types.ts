@@ -35,6 +35,12 @@ export interface OverlayItem {
   src: string;
   /** アイテムごとの表示 ON/OFF */
   enabled: boolean;
+  /** アイテム中心の横位置。キャラ画像の幅に対する %（50 = 中央） */
+  x: number;
+  /** アイテム中心の縦位置。キャラ画像の高さに対する %（50 = 中央） */
+  y: number;
+  /** 大きさ %。100 で素材の 1px がキャラ画像の 1px と同じ大きさ */
+  scale: number;
 }
 
 // アプリ全体の設定
