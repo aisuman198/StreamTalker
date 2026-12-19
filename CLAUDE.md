@@ -20,7 +20,7 @@
 ## よく使うコマンド
 
 ```bash
-npm test        # テスト実行（290件）
+npm test        # テスト実行（330件）
 npm run build   # ビルド
 npm start       # アプリ起動
 ```
@@ -119,6 +119,7 @@ interface OverlayItem {
   x: number;        // アイテム中心の横位置。キャラ画像（closed_open）の幅に対する %（50 = 中央）
   y: number;        // アイテム中心の縦位置。キャラ画像の高さに対する %
   scale: number;    // 大きさ %。100 で素材の 1px がキャラ画像の 1px と同じ大きさ
+  rotation: number; // 回転（度、時計回りが正、アイテム中心が軸）。範囲 -180〜180、既定 0
 }
 
 interface AppConfig {
@@ -132,8 +133,9 @@ interface AppConfig {
   blinkIntervalBase: number;       // 瞬き間隔の基準値 (ms)
   blinkIntervalVariance: number;   // 瞬き間隔のばらつき (ms)
   blinkTransitionDuration: number; // 瞬き遷移時間 (ms)
-  swayAmplitudePercent: number;    // 上下揺れの振れ幅（Canvas の高さに対する %）
+  swayAmplitudePercent: number;    // 上下揺れの振れ幅（キャラ画像の高さに対する %）
   swayPeriodMs: number;            // 上下揺れ 1 往復の時間 (ms)
+  canvasMargin: 'none' | 'wide';   // 表示枠の余白（'wide' = キャラの周囲に上下左右 1/2 個分）
   overlaysEnabled: boolean;        // 装飾アイテム全体の ON/OFF
   overlays: OverlayItem[];         // 装飾アイテム（配列順 = 重ね順、後ろほど手前）
 }
@@ -154,6 +156,7 @@ export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
   blinkTransitionDuration: 80,
   swayAmplitudePercent: 1.5,
   swayPeriodMs: 3000,
+  canvasMargin: 'none',
   overlaysEnabled: true,
   overlays: [],
 };
@@ -162,12 +165,17 @@ export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
 export const MAX_OVERLAY_ITEMS = 10;
 
 // 配置の既定値と範囲（これも固定の制約なので DEFAULT_CONFIG には入れない）
-export const OVERLAY_PLACEMENT_DEFAULT = { x: 50, y: 50, scale: 100 } as const;
+export const OVERLAY_PLACEMENT_DEFAULT = { x: 50, y: 50, scale: 100, rotation: 0 } as const;
 export const OVERLAY_PLACEMENT_RANGE = {
   x: { min: -50, max: 150, step: 1 },
   y: { min: -50, max: 150, step: 1 },
   scale: { min: 10, max: 300, step: 1 },
+  rotation: { min: -180, max: 180, step: 1 }, // 度、時計回りが正
 } as const;
+
+// 余白 'wide' のときの各辺の余白（キャラ幅・高さに対する割合。OVERLAY_PLACEMENT_RANGE の x / y と一致）
+export const CANVAS_MARGIN_WIDE_RATIO = 0.5;
+export const CANVAS_MARGIN_VALUES = ['none', 'wide'] as const;
 ```
 
 ---
@@ -276,6 +284,10 @@ HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
   drawImage: vi.fn(),
   fillRect: vi.fn(),
   fillText: vi.fn(),
+  save: vi.fn(),
+  restore: vi.fn(),
+  translate: vi.fn(),
+  rotate: vi.fn(),
   fillStyle: '',
   font: '',
   textAlign: '',
@@ -318,10 +330,12 @@ rAF ループはアニメーション継続と Canvas の維持を目的とす�
 
 ### 装飾アイテム（オーバーレイ）
 
-アバターの手前に重ねる透過画像（最大 `MAX_OVERLAY_ITEMS` = 10 枚）。口・目の状態に関係なく位置固定で、sway には追従する。素材の大きさは問わず、アイテムごとの `x` / `y` / `scale` で配置する。
+アバターの手前に重ねる透過画像（最大 `MAX_OVERLAY_ITEMS` = 10 枚）。口・目の状態に関係なく位置固定で、sway には追従する。素材の大きさは問わず、アイテムごとの `x` / `y` / `scale` / `rotation` で配置する。
 
-- **配置の描画**: `drawOverlays` は基準画像（`closed_open` の解決済み URL を `setImageConfig` で 1 回だけ計算して保持）のピクセル空間で配置する。素材の幅 × `scale`% × (キャンバス幅 / 基準画像の幅) の大きさで、中心を (`x`% × 幅, `y`% × 高さ + sway の offsetY) に置く。基準画像か素材の natural サイズが取れないときは従来どおりキャンバス全面に描く。`x` / `y` / `scale` を持たない保存済みデータは `normalizeOverlays` が既定値で補完する
-- **描画**: `FaceRenderer.draw()` で sway の `offsetY` を `currentSwayOffset()` で 1 回だけ計算し、顔と全オーバーレイで共有する。顔を描けたフレームだけ `drawOverlays(offsetY, faceImg)` を呼ぶ（配列順に描画 = 後ろほど手前）
+- **配置の描画**: `drawOverlays` は基準画像（`closed_open` の解決済み URL を `setImageConfig` で 1 回だけ計算して保持）のピクセル空間で配置する。キャラを描く矩形 `faceRect`（`rect`）を基準に、素材の幅 × `scale`% × (`rect.w` / 基準画像の幅) の大きさで、中心を (`rect.x` + `x`% × `rect.w`, `rect.y` + `y`% × `rect.h` + sway の offsetY) に置く。基準画像か素材の natural サイズが取れないときは `faceRect` 全面に描く。`x` / `y` / `scale` を持たない保存済みデータは `normalizeOverlays` が既定値で補完する
+- **表示枠の余白（`canvasMargin`）**: `'none'`（既定）| `'wide'`。`FaceRenderer.faceRect()` が「キャラを描く矩形」を 1 か所で計算し、顔・アイテム・sway がすべてそれを使う。`'none'` は (0, 0, W, H)、`'wide'` は `k = 1 / (1 + 2 × CANVAS_MARGIN_WIDE_RATIO)`（= 1/2）として w = W×k, h = H×k, x = (W−w)/2, y = (H−h)/2。アイテムの中心は (rect.x + x% × rect.w, rect.y + y% × rect.h + offsetY)、大きさは素材サイズ × scale% × (rect.w / 基準画像の幅)。sway の振れ幅は rect.h に対する %。背景塗り・エラー表示・デバッグ表示はキャンバス全体のまま。正規化は `normalizeCanvasMargin`（`shared/overlays.ts`、不正値は `'none'`）を `configStore` の getAll / setAll と `applyRendererConfig` で使う。設定 UI はパラメータータブのチェックボックス（保存ボタンで保存）。ON にしたら OBS ブラウザソースの幅・高さを 2 倍にする必要がある（プレビューウィンドウの大きさは変えない）
+- **回転**: `rotation` が 0 以外のときだけ `ctx.save()` → `translate(cx, cy)` → `rotate(rad)` → 中心基準で `drawImage` → `ctx.restore()`。0 のときの `drawImage` 引数は従来と同じ。natural サイズ不明のフォールバック描画は回転しない。control の `overlaySignature` にも rotation を含める
+- **描画**: `FaceRenderer.draw()` で sway の `offsetY` を `currentSwayOffset(rect)` で 1 回だけ計算し、顔と全オーバーレイで共有する。顔を描けたフレームだけ `drawOverlays(offsetY, faceImg, rect)` を呼ぶ（配列順に描画 = 後ろほど手前）
 - **配列は丸ごと置き換え**: `overlays` は配列なので control 側ではマージせず丸ごと置き換える。`DEFAULT_CONFIG.overlays` は共有配列なので書き換えない（コピーして使う）
 - **正規化の一元化**: `normalizeOverlays` / `normalizeOverlaysEnabled`（`shared/overlays.ts`）に集約。`configStore` の `getAll` / `setAll` と `applyRendererConfig` で使う
 - **OBS 対応**: `server.ts` の `rewriteImagePaths` は `images` に加えて `overlays[].src` も `/api/image` URL に書き換える
