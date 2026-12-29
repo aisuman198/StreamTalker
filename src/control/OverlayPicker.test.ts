@@ -10,7 +10,7 @@ function items(n: number): OverlayItem[] {
     src: `/path/item${i}.png`,
     enabled: true,
     ...OVERLAY_PLACEMENT_DEFAULT,
-    followSway: true,
+    followSway: true, behindCharacter: false,
   }));
 }
 
@@ -58,8 +58,8 @@ describe('OverlayPicker', () => {
     it('行数・順序・ファイル名・サムネイル src が表示されること', () => {
       const p = create({
         initialOverlays: [
-          { id: 'a', src: '/Users/x/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
-          { id: 'b', src: 'C:\\Users\\x\\ribbon.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
+          { id: 'a', src: '/Users/x/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false },
+          { id: 'b', src: 'C:\\Users\\x\\ribbon.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false },
         ],
       });
       expect(ids(p)).toEqual(['a', 'b']);
@@ -167,10 +167,11 @@ describe('OverlayPicker', () => {
       expect(ids(p)).toEqual(['id-1', 'id-2', 'id-0']);
     });
 
-    it('先頭行の上へ・末尾行の下へが disabled であること', () => {
+    it('一覧の端（キャラの行を含む）の上へ・下へが disabled であること', () => {
       const p = create({ initialOverlays: items(3) });
       const r = rows(p);
-      expect((r[0].querySelector('.overlay-move-up') as HTMLButtonElement).disabled).toBe(true);
+      // 全アイテムが手前なので一覧の先頭はキャラの行で、先頭アイテムは上へ動ける
+      expect((r[0].querySelector('.overlay-move-up') as HTMLButtonElement).disabled).toBe(false);
       expect((r[0].querySelector('.overlay-move-down') as HTMLButtonElement).disabled).toBe(false);
       expect((r[2].querySelector('.overlay-move-down') as HTMLButtonElement).disabled).toBe(true);
       expect((r[2].querySelector('.overlay-move-up') as HTMLButtonElement).disabled).toBe(false);
@@ -179,7 +180,7 @@ describe('OverlayPicker', () => {
     it('ボタンはすべて type="button" であること', () => {
       const p = create({ initialOverlays: items(2) });
       const buttons = p.getElement().querySelectorAll('button');
-      expect(buttons.length).toBe(8); // 各行: 配置・上へ・下へ・削除
+      expect(buttons.length).toBe(10); // 各行: 配置・上へ・下へ・削除、キャラの行: 上へ・下へ
       buttons.forEach((b) => expect(b.type).toBe('button'));
     });
   });
@@ -222,7 +223,7 @@ describe('OverlayPicker', () => {
       expect(a).not.toBe(b);
       expect(a.overlays).not.toBe(b.overlays);
       a.overlays[0].enabled = false;
-      a.overlays.push({ id: 'x', src: '/x.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true });
+      a.overlays.push({ id: 'x', src: '/x.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false });
       expect(p.getValue().overlays).toHaveLength(2);
       expect(p.getValue().overlays[0].enabled).toBe(true);
     });
@@ -312,7 +313,7 @@ describe('OverlayPicker', () => {
 
     it('初期は閉じており、開くと 3 項目のスライダーと数値欄が範囲・値つきで出ること', () => {
       const p = create({
-        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 20, y: 30, scale: 150, rotation: 0, followSway: true }],
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 20, y: 30, scale: 150, rotation: 0, followSway: true, behindCharacter: false }],
       });
       expect(panels(p)).toHaveLength(0);
       expect(ptoggle(p, 'a').getAttribute('aria-expanded')).toBe('false');
@@ -397,7 +398,7 @@ describe('OverlayPicker', () => {
 
     it('リセットで 3 項目が既定値に戻り、onChange に渡ること', () => {
       const p = create({
-        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30, rotation: 0, followSway: true }],
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30, rotation: 0, followSway: true, behindCharacter: false }],
       });
       ptoggle(p, 'a').click();
       (p.getElement().querySelector('.overlay-placement-reset') as HTMLButtonElement).click();
@@ -444,7 +445,7 @@ describe('OverlayPicker', () => {
 
     it('リセットで回転も 0 に戻ること。新規アイテムの回転は 0', () => {
       const p = create({
-        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30, rotation: 77, followSway: true }],
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30, rotation: 77, followSway: true, behindCharacter: false }],
       });
       ptoggle(p, 'a').click();
       expect(num(p, 'a', 'rotation').value).toBe('77');
@@ -533,7 +534,7 @@ describe('OverlayPicker', () => {
       const p = create({ initialOverlays: items(2) });
       ptoggle(p, 'id-0').click();
       p.setValue({
-        overlays: [{ id: 'id-0', src: '/path/item0.png', enabled: true, x: 11, y: 22, scale: 33, rotation: 0, followSway: true }],
+        overlays: [{ id: 'id-0', src: '/path/item0.png', enabled: true, x: 11, y: 22, scale: 33, rotation: 0, followSway: true, behindCharacter: false }],
       });
       expect(range(p, 'id-0', 'x').value).toBe('11');
       expect(num(p, 'id-0', 'scale').value).toBe('33');
@@ -559,6 +560,136 @@ describe('OverlayPicker', () => {
       (rows(p)[0].querySelector('.overlay-move-down') as HTMLButtonElement).click();
       (rows(p)[0].querySelector('.overlay-remove') as HTMLButtonElement).click();
       expect(onChangeMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe('キャラクター本体の行', () => {
+    afterEach(() => {
+      document.body.replaceChildren();
+    });
+    /** 一覧の表示順（キャラの行は 'C'） */
+    const order = (p: OverlayPicker) =>
+      Array.from(p.getElement().querySelector('.overlay-list')!.children).map((el) =>
+        el.classList.contains('overlay-character-row') ? 'C' : (el as HTMLElement).dataset.id
+      );
+    const layered = (behind: number, n: number) =>
+      items(n).map((o, i) => ({ ...o, behindCharacter: i < behind }));
+    const charBtn = (p: OverlayPicker, dir: 'up' | 'down') =>
+      p.getElement().querySelector<HTMLButtonElement>(`.overlay-character-row .overlay-move-${dir}`)!;
+    const itemBtn = (p: OverlayPicker, id: string, cls: string) =>
+      p.getElement().querySelector<HTMLButtonElement>(`.overlay-item[data-id="${id}"] .${cls}`)!;
+    const flags = () => lastValue().overlays.map((o) => o.behindCharacter);
+    const orderOfValue = () => lastValue().overlays.map((o) => o.id);
+
+    it('アイテム 0 個でも 1 行だけ表示され、↑↓ は disabled で他の操作は持たないこと', () => {
+      const p = create();
+      expect(order(p)).toEqual(['C']);
+      const row = p.getElement().querySelector('.overlay-character-row')!;
+      expect(row.textContent).toContain('キャラクター本体');
+      expect(row.classList.contains('overlay-item')).toBe(false);
+      expect(row.querySelectorAll('button')).toHaveLength(2);
+      expect(row.querySelectorAll('input')).toHaveLength(0);
+      expect(charBtn(p, 'up').disabled).toBe(true);
+      expect(charBtn(p, 'down').disabled).toBe(true);
+    });
+
+    it('behind のアイテム数の位置に表示されること', () => {
+      expect(order(create({ initialOverlays: items(2) }))).toEqual(['C', 'id-0', 'id-1']);
+      expect(order(create({ initialOverlays: layered(1, 2) }))).toEqual(['id-0', 'C', 'id-1']);
+      expect(order(create({ initialOverlays: layered(2, 2) }))).toEqual(['id-0', 'id-1', 'C']);
+    });
+
+    it('アイテムがキャラの行を ↑ / ↓ で越えると behindCharacter が切り替わり、配列順は不変であること', () => {
+      const p = create({ initialOverlays: items(2) });
+      itemBtn(p, 'id-0', 'overlay-move-up').click();
+      expect(order(p)).toEqual(['id-0', 'C', 'id-1']);
+      expect(flags()).toEqual([true, false]);
+      expect(orderOfValue()).toEqual(['id-0', 'id-1']);
+      itemBtn(p, 'id-0', 'overlay-move-down').click();
+      expect(order(p)).toEqual(['C', 'id-0', 'id-1']);
+      expect(flags()).toEqual([false, false]);
+      expect(onChangeMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('同じグループ内の ↑↓ は配列内で入れ替わり、behindCharacter は変わらないこと', () => {
+      const p = create({ initialOverlays: layered(2, 4) });
+      itemBtn(p, 'id-1', 'overlay-move-up').click();
+      itemBtn(p, 'id-2', 'overlay-move-down').click();
+      expect(order(p)).toEqual(['id-1', 'id-0', 'C', 'id-3', 'id-2']);
+      expect(flags()).toEqual([true, true, false, false]);
+    });
+
+    it('キャラの行の ↑ は直上のアイテムを手前にし、↓ は直下のアイテムを後ろにすること', () => {
+      const p = create({ initialOverlays: layered(2, 3) });
+      charBtn(p, 'up').click();
+      expect(order(p)).toEqual(['id-0', 'C', 'id-1', 'id-2']);
+      expect(flags()).toEqual([true, false, false]);
+      charBtn(p, 'down').click();
+      charBtn(p, 'down').click();
+      expect(order(p)).toEqual(['id-0', 'id-1', 'id-2', 'C']);
+      expect(flags()).toEqual([true, true, true]);
+      expect(orderOfValue()).toEqual(['id-0', 'id-1', 'id-2']);
+      expect(onChangeMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('一覧の端でキャラの行とアイテムの ↑↓ が disabled になること', () => {
+      const front = create({ initialOverlays: items(2) });
+      expect(charBtn(front, 'up').disabled).toBe(true);
+      expect(charBtn(front, 'down').disabled).toBe(false);
+      expect(itemBtn(front, 'id-1', 'overlay-move-down').disabled).toBe(true);
+      const back = create({ initialOverlays: layered(2, 2) });
+      expect(charBtn(back, 'up').disabled).toBe(false);
+      expect(charBtn(back, 'down').disabled).toBe(true);
+      expect(itemBtn(back, 'id-0', 'overlay-move-up').disabled).toBe(true);
+      expect(itemBtn(back, 'id-1', 'overlay-move-down').disabled).toBe(false);
+    });
+
+    it('移動後は同じボタンに、端で disabled なら反対方向にフォーカスが戻ること', () => {
+      const p = create({ initialOverlays: items(2) });
+      document.body.appendChild(p.getElement());
+      charBtn(p, 'down').click();
+      expect(document.activeElement).toBe(charBtn(p, 'down'));
+      charBtn(p, 'down').click();
+      expect(document.activeElement).toBe(charBtn(p, 'up'));
+      itemBtn(p, 'id-1', 'overlay-move-down').click();
+      expect(document.activeElement).toBe(itemBtn(p, 'id-1', 'overlay-move-up'));
+    });
+
+    it('キャラの行を越えても開いている配置パネルは開いたままであること', () => {
+      const p = create({ initialOverlays: items(2) });
+      itemBtn(p, 'id-0', 'overlay-placement-toggle').click();
+      itemBtn(p, 'id-0', 'overlay-move-up').click();
+      charBtn(p, 'up').click();
+      expect(p.getElement().querySelector('.overlay-item[data-id="id-0"] .overlay-placement')).not.toBeNull();
+    });
+
+    it('setValue で位置が反映され、順序が混在していても behind が先になること', () => {
+      const p = create({ initialOverlays: items(2) });
+      p.setValue({ overlays: items(2).map((o, i) => ({ ...o, behindCharacter: i === 1 })) });
+      expect(order(p)).toEqual(['id-1', 'C', 'id-0']);
+      expect(p.getValue().overlays.map((o) => o.id)).toEqual(['id-1', 'id-0']);
+      expect(onChangeMock).not.toHaveBeenCalled();
+    });
+
+    it('新規追加は末尾（最前面）で behindCharacter は false であること', () => {
+      const p = create({ initialOverlays: layered(1, 1) });
+      pick(p, ['a.png']);
+      expect(order(p)).toEqual(['id-0', 'C', 'new-0']);
+      expect(flags()).toEqual([true, false]);
+    });
+
+    it('配置のリセットでは behindCharacter が変わらないこと', () => {
+      const p = create({ initialOverlays: layered(1, 1) });
+      itemBtn(p, 'id-0', 'overlay-placement-toggle').click();
+      (p.getElement().querySelector('.overlay-placement-reset') as HTMLButtonElement).click();
+      expect(flags()).toEqual([true]);
+      expect(order(p)).toEqual(['id-0', 'C']);
+    });
+
+    it('削除するとキャラの行の位置が追従すること', () => {
+      const p = create({ initialOverlays: layered(1, 2) });
+      itemBtn(p, 'id-0', 'overlay-remove').click();
+      expect(order(p)).toEqual(['C', 'id-1']);
     });
   });
 

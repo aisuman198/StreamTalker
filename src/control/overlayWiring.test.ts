@@ -44,8 +44,8 @@ function makeConfig(): AppConfig {
     ...DEFAULT_CONFIG,
     images: { closed_open: '/a.png', open_open: '/b.png' },
     overlays: [
-      { id: 'o1', src: '/items/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
-      { id: 'o2', src: '/items/ribbon.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
+      { id: 'o1', src: '/items/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false },
+      { id: 'o2', src: '/items/ribbon.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false },
     ],
     overlaysEnabled: true,
   };
@@ -544,6 +544,23 @@ describe('control/index.ts と OverlayPicker の配線', () => {
     await vi.advanceTimersByTimeAsync(100);
     externalUpdate(makeConfig()); // followSway だけが違う
     expect(box().checked).toBe(true);
+  });
+
+  it('キャラの行の移動は自動保存で送られ、外部更新で behindCharacter だけ違っても画面に反映されること', async () => {
+    await boot(makeConfig());
+    const listOrder = () =>
+      Array.from(document.querySelector('.overlay-list')!.children).map((el) =>
+        el.classList.contains('overlay-character-row') ? 'C' : (el as HTMLElement).dataset.id
+      );
+    expect(listOrder()).toEqual(['C', 'o1', 'o2']);
+    (document.querySelector('.overlay-character-row .overlay-move-down') as HTMLButtonElement).click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Object.keys(sent(0)).sort()).toEqual(['overlays', 'overlaysEnabled']);
+    expect(server.store.overlays.map((o) => o.behindCharacter)).toEqual([true, false]);
+    expect(listOrder()).toEqual(['o1', 'C', 'o2']);
+    await vi.advanceTimersByTimeAsync(100);
+    externalUpdate(makeConfig()); // behindCharacter だけが違う
+    expect(listOrder()).toEqual(['C', 'o1', 'o2']);
   });
 
   it('overlays を持たない旧設定でも空で初期化され、DEFAULT_CONFIG.overlays は不変であること', async () => {

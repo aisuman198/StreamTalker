@@ -2,6 +2,7 @@ import type { CanvasMargin, FaceState, ImageConfig, MouthState, EyeState, Overla
 import {
   CANVAS_MARGIN_WIDE_RATIO,
   DEFAULT_CONFIG,
+  OVERLAY_BEHIND_CHARACTER_DEFAULT,
   OVERLAY_FOLLOW_SWAY_DEFAULT,
   PREVIEW_SERVER_PORT,
 } from '../shared/constants';
@@ -49,7 +50,7 @@ export class FaceRenderer {
   private debugInfo: DebugInfo | null = null;
   private swayAmplitudePercent: number = DEFAULT_CONFIG.swayAmplitudePercent;
   private swayPeriodMs: number = DEFAULT_CONFIG.swayPeriodMs;
-  private overlays: { resolvedSrc: string; enabled: boolean; x: number; y: number; scale: number; rotation: number; followSway: boolean }[] = [];
+  private overlays: { resolvedSrc: string; enabled: boolean; x: number; y: number; scale: number; rotation: number; followSway: boolean; behindCharacter: boolean }[] = [];
   private canvasMargin: CanvasMargin = DEFAULT_CONFIG.canvasMargin;
   private overlaysEnabled: boolean = DEFAULT_CONFIG.overlaysEnabled;
 
@@ -81,6 +82,7 @@ export class FaceRenderer {
         scale: item.scale,
         rotation: item.rotation ?? 0,
         followSway: item.followSway ?? OVERLAY_FOLLOW_SWAY_DEFAULT,
+        behindCharacter: item.behindCharacter ?? OVERLAY_BEHIND_CHARACTER_DEFAULT,
       }));
     this.overlaysEnabled = enabled;
     await Promise.allSettled(this.overlays.map(o => this.loadImage(o.resolvedSrc)));
@@ -183,9 +185,9 @@ export class FaceRenderer {
     return swayOffset(performance.now(), amplitudePx, this.swayPeriodMs);
   }
 
-  // 装飾アイテムを配列順（後ろほど手前）に描画。followSway のアイテムは顔と同じ offsetY で揺れ、それ以外は固定
+  // キャラの後ろ (behind = true) か手前 (false) の装飾アイテムを配列順（後ろほど手前）に描画。followSway のアイテムは顔と同じ offsetY で揺れ、それ以外は固定
   // 配置はキャラ画像（基準画像）のピクセル空間に対する x / y (%) と scale (%) で決める
-  private drawOverlays(offsetY: number, faceImg: HTMLImageElement, rect: FaceRect): void {
+  private drawOverlays(behind: boolean, offsetY: number, faceImg: HTMLImageElement, rect: FaceRect): void {
     if (!this.overlaysEnabled) return;
     const refCached = this.refImageUrl ? this.imageCache.get(this.refImageUrl) : undefined;
     const ref = refCached?.complete ? refCached : faceImg;
@@ -193,7 +195,7 @@ export class FaceRenderer {
     const refH = ref.naturalHeight;
     const refValid = refW > 0 && refH > 0;
     for (const overlay of this.overlays) {
-      if (!overlay.enabled) continue;
+      if (!overlay.enabled || overlay.behindCharacter !== behind) continue;
       const img = this.imageCache.get(overlay.resolvedSrc);
       if (!img?.complete) continue;
       const itemOffsetY = overlay.followSway ? offsetY : 0;
@@ -240,8 +242,9 @@ export class FaceRenderer {
       if (img?.complete) {
         const rect = this.faceRect();
         const offsetY = this.currentSwayOffset(rect);
+        this.drawOverlays(true, offsetY, img, rect);
         this.ctx.drawImage(img, rect.x, rect.y + offsetY, rect.w, rect.h);
-        this.drawOverlays(offsetY, img, rect);
+        this.drawOverlays(false, offsetY, img, rect);
       }
     }
 

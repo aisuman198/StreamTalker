@@ -161,7 +161,7 @@ describe('FaceRenderer', () => {
       const { renderer } = makeRenderer();
       const spy = vi.spyOn(MockImage.prototype, 'src', 'set');
       await renderer.setOverlays(
-        paths.map((src, i) => ({ id: `o${i}`, src, enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true })),
+        paths.map((src, i) => ({ id: `o${i}`, src, enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false })),
         true,
       );
       const srcs = spy.mock.calls.map(([v]) => v as string);
@@ -526,7 +526,7 @@ describe('FaceRenderer overlays', () => {
 
   type DrawCall = [{ src: string }, number, number, number, number];
   const items = (...defs: [string, boolean?][]): OverlayItem[] =>
-    defs.map(([src, enabled = true], i) => ({ id: `id-${i}`, src, enabled, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }));
+    defs.map(([src, enabled = true], i) => ({ id: `id-${i}`, src, enabled, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false }));
 
   const setup = async () => {
     const canvas = document.createElement('canvas');
@@ -689,7 +689,7 @@ describe('FaceRenderer overlays', () => {
       }
     }
     const placed = (src: string, p: Partial<OverlayItem> = {}): OverlayItem => ({
-      id: src, src, enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, ...p,
+      id: src, src, enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false, ...p,
     });
     const overlayCall = (ctx: { drawImage: ReturnType<typeof vi.fn> }, name: string): number[] => {
       const calls = (ctx.drawImage.mock.calls as unknown as DrawCall[]).filter(c => c[0].src === name);
@@ -809,7 +809,7 @@ describe('FaceRenderer overlays', () => {
       rotate: ReturnType<typeof vi.fn>;
     };
     const placed = (src: string, p: Partial<OverlayItem> = {}): OverlayItem => ({
-      id: src, src, enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, ...p,
+      id: src, src, enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false, ...p,
     });
     const callOf = (ctx: FullCtx, name: string): number[] => {
       const calls = (ctx.drawImage.mock.calls as unknown as DrawCall[]).filter(c => c[0].src === name);
@@ -906,6 +906,30 @@ describe('FaceRenderer overlays', () => {
       expect(order).toEqual([...order].sort((a, b) => a - b));
     });
 
+    it('全部手前で回転ありなら、顔の後にアイテムごとに save → translate → rotate → drawImage → restore の順で呼ばれること', async () => {
+      const { renderer, ctx } = await setup();
+      const c = ctx as unknown as FullCtx;
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      await renderer.setOverlays(
+        [placed('small.png', { rotation: 90 }), placed('small2.png', { rotation: -45 })],
+        true,
+      );
+      for (const f of [c.drawImage, c.save, c.translate, c.rotate, c.restore]) f.mockClear();
+      renderer.updateState({ mouth: 'open', eye: 'open' });
+      const order = (['save', 'translate', 'rotate', 'drawImage', 'restore'] as const)
+        .flatMap(name => c[name].mock.invocationCallOrder.map((at, i) => ({
+          at,
+          label: name === 'drawImage' ? `drawImage:${(c.drawImage.mock.calls[i] as unknown as DrawCall)[0].src}` : name,
+        })))
+        .sort((a, b) => a.at - b.at)
+        .map(call => call.label);
+      expect(order).toEqual([
+        'drawImage:face_open.png',
+        'save', 'translate', 'rotate', 'drawImage:small.png', 'restore',
+        'save', 'translate', 'rotate', 'drawImage:small2.png', 'restore',
+      ]);
+    });
+
     it('負の角度は負のラジアンで回り、wide では中心が faceRect 基準になること', async () => {
       const { renderer, ctx } = await setup();
       const c = ctx as unknown as FullCtx;
@@ -914,6 +938,26 @@ describe('FaceRenderer overlays', () => {
       renderer.updateState({ mouth: 'closed', eye: 'open' });
       expect(c.rotate).toHaveBeenLastCalledWith((-45 * Math.PI) / 180);
       expect(c.translate).toHaveBeenLastCalledWith(240, 300);
+    });
+
+    it('後ろのアイテムも回転・wide・followSway を反映し、顔より前に描かれること', async () => {
+      const { renderer, ctx } = await setup();
+      const c = ctx as unknown as FullCtx;
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      renderer.setSway(5, 2000);
+      renderer.setCanvasMargin('wide');
+      await renderer.setOverlays([placed('small.png', { rotation: 90, behindCharacter: true })], true);
+      c.drawImage.mockClear();
+      c.translate.mockClear();
+      c.rotate.mockClear();
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      // faceRect = (160, 120, 320, 240)、offsetY = 12
+      expect(c.translate.mock.calls).toEqual([[320, 252]]);
+      expect(c.rotate).toHaveBeenCalledWith(Math.PI / 2);
+      expect((c.drawImage.mock.calls as unknown as DrawCall[]).map(call => call[0].src)).toEqual([
+        'small.png',
+        'face_closed.png',
+      ]);
     });
 
     describe('縦の揺れとの同期 (followSway)', () => {
@@ -974,6 +1018,67 @@ describe('FaceRenderer overlays', () => {
       expect(c.translate).not.toHaveBeenCalled();
       expect(c.rotate).not.toHaveBeenCalled();
       expect(c.restore).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('キャラ本体との重なり順 (behindCharacter)', () => {
+    const behind = (list: OverlayItem[], ...srcNames: string[]) =>
+      list.map((o) => ({ ...o, behindCharacter: srcNames.includes(o.src) }));
+
+    it('後ろのアイテム → 顔 → 手前のアイテムの順に描かれること', async () => {
+      const { renderer, ctx } = await setup();
+      await renderer.setOverlays(behind(items(['a.png'], ['b.png'], ['c.png'], ['d.png']), 'a.png', 'b.png'), true);
+      ctx.drawImage.mockClear();
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      expect(srcs(ctx)).toEqual(['a.png', 'b.png', 'face_closed.png', 'c.png', 'd.png']);
+    });
+
+    it('全部手前なら顔の後に配列順で描かれ、後ろに置いても描画引数は変わらないこと', async () => {
+      const { renderer, ctx } = await setup();
+      vi.spyOn(performance, 'now').mockReturnValue(500);
+      const list = items(['a.png'], ['b.png']);
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      ctx.drawImage.mockClear();
+      await renderer.setOverlays(list, true);
+      expect(srcs(ctx)).toEqual(['face_closed.png', 'a.png', 'b.png']);
+      const frontArgs = ctx.drawImage.mock.calls.map((c) => c.slice(1));
+      ctx.drawImage.mockClear();
+      await renderer.setOverlays(behind(list, 'a.png', 'b.png'), true);
+      expect(srcs(ctx)).toEqual(['a.png', 'b.png', 'face_closed.png']);
+      expect(ctx.drawImage.mock.calls.map((c) => c.slice(1))).toEqual([frontArgs[1], frontArgs[2], frontArgs[0]]);
+    });
+
+    it('顔画像が未ロード・失敗なら後ろのアイテムも描かれないこと', async () => {
+      const canvas = document.createElement('canvas');
+      const renderer = new FaceRenderer(canvas);
+      const ctx = canvas.getContext('2d') as unknown as { drawImage: ReturnType<typeof vi.fn> };
+      await renderer.setImageConfig({ 'closed_open': 'broken_face.png', 'open_open': 'broken_face2.png' });
+      await renderer.setOverlays(behind(items(['a.png']), 'a.png'), true);
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      expect(ctx.drawImage).not.toHaveBeenCalled();
+    });
+
+    it('全体 OFF なら後ろも手前も描かれないこと', async () => {
+      const { renderer, ctx } = await setup();
+      await renderer.setOverlays(behind(items(['a.png'], ['b.png']), 'a.png'), false);
+      ctx.drawImage.mockClear();
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      expect(srcs(ctx)).toEqual(['face_closed.png']);
+    });
+
+    it('後ろのアイテムのフォールバック描画にも followSway・wide の余白が効くこと', async () => {
+      const { renderer, ctx } = await setup();
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      renderer.setSway(5, 2000);
+      renderer.setCanvasMargin('wide');
+      const [a, b] = behind(items(['a.png'], ['b.png']), 'a.png', 'b.png');
+      await renderer.setOverlays([a, { ...b, followSway: false }], true);
+      ctx.drawImage.mockClear();
+      renderer.updateState({ mouth: 'closed', eye: 'open' });
+      expect(srcs(ctx)).toEqual(['a.png', 'b.png', 'face_closed.png']);
+      // MockImage は natural サイズ不明なので faceRect 全面描画。offsetY = 240 * 5% = 12
+      expect(ctx.drawImage.mock.calls[0].slice(1)).toEqual([160, 132, 320, 240]);
+      expect(ctx.drawImage.mock.calls[1].slice(1)).toEqual([160, 120, 320, 240]);
     });
   });
 

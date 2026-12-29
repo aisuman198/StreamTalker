@@ -1,8 +1,9 @@
 /**
  * OverlayPicker
  *
- * アバターの手前に重ねる装飾アイテム（透過 PNG）の管理 UI。
+ * アバターに重ねる装飾アイテム（透過 PNG）の管理 UI。
  * 追加・削除・個別 ON/OFF・並べ替え（上へ/下へ）・全体 ON/OFF を提供する。
+ * 一覧には「キャラクター本体」の行が 1 つ入り、その行より上のアイテムはキャラの後ろに描かれる。
  * サムネイルは CSP の都合上 /api/image ではなく file:// で表示する（ImagePicker と同方式）。
  */
 
@@ -10,10 +11,12 @@ import type { OverlayItem } from '../shared/types.js';
 import {
   DEFAULT_CONFIG,
   MAX_OVERLAY_ITEMS,
+  OVERLAY_BEHIND_CHARACTER_DEFAULT,
   OVERLAY_FOLLOW_SWAY_DEFAULT,
   OVERLAY_PLACEMENT_DEFAULT,
   OVERLAY_PLACEMENT_RANGE,
 } from '../shared/constants.js';
+import { orderByLayer } from '../shared/overlays.js';
 import { toFileUrl } from '../shared/pathUtils.js';
 
 export interface OverlayPickerValue {
@@ -63,7 +66,8 @@ function clampPlacement(key: PlacementKey, raw: number): number {
 }
 
 interface FocusTarget {
-  id: string;
+  /** null はキャラクター本体の行 */
+  id: string | null;
   kind: FocusKind;
   /** kind のボタンが disabled になった場合の代替 */
   fallback?: FocusKind;
@@ -108,9 +112,8 @@ export class OverlayPicker {
     this.createId = options.createId ?? (() => crypto.randomUUID());
     this.getPathForFile =
       options.getPathForFile ?? ((file: File) => window.electronAPI?.getPathForFile(file) ?? '');
-    this.overlays = copyItems(options.initialOverlays ?? DEFAULT_CONFIG.overlays).slice(
-      0,
-      MAX_OVERLAY_ITEMS
+    this.overlays = orderByLayer(
+      copyItems(options.initialOverlays ?? DEFAULT_CONFIG.overlays).slice(0, MAX_OVERLAY_ITEMS)
     );
     this.overlaysEnabled = options.initialEnabled ?? DEFAULT_CONFIG.overlaysEnabled;
 
@@ -140,7 +143,7 @@ export class OverlayPicker {
     const description = document.createElement('p');
     description.className = 'overlay-description';
     description.textContent =
-      '透過 PNG を追加し、『配置』で位置と大きさを調整します。変更はすぐに反映・保存されます。下にあるものほど手前に表示されます';
+      '透過 PNG を追加し、『配置』で位置と大きさを調整します。変更はすぐに反映・保存されます。下にあるものほど手前に表示されます。「キャラクター本体」より上のアイテムはキャラの後ろになります';
     this.container.appendChild(description);
 
     // 追加用 file input
@@ -179,7 +182,7 @@ export class OverlayPicker {
   /** 外部から値をセット（onChange は呼ばない） */
   setValue(value: Partial<OverlayPickerValue>): void {
     if (value.overlays !== undefined) {
-      this.overlays = copyItems(value.overlays).slice(0, MAX_OVERLAY_ITEMS);
+      this.overlays = orderByLayer(copyItems(value.overlays).slice(0, MAX_OVERLAY_ITEMS));
       this.skippedCount = 0;
       this.unsupportedCount = 0;
       if (this.openId !== null && !this.overlays.some((item) => item.id === this.openId)) {
@@ -215,6 +218,7 @@ export class OverlayPicker {
         enabled: true,
         ...OVERLAY_PLACEMENT_DEFAULT,
         followSway: OVERLAY_FOLLOW_SWAY_DEFAULT,
+        behindCharacter: OVERLAY_BEHIND_CHARACTER_DEFAULT,
       });
     }
     this.skippedCount = skipped;
@@ -274,12 +278,40 @@ export class OverlayPicker {
     if (followSway) followSway.checked = item.followSway;
   }
 
+  /** キャラの後ろのアイテム数。一覧上のキャラの行の位置でもある */
+  private behindCount(): number {
+    return this.overlays.filter((item) => item.behindCharacter).length;
+  }
+
+  /** 一覧（キャラの行を含む）で 1 つ上/下の行と入れ替える */
   private move(id: string, delta: -1 | 1): void {
     const index = this.overlays.findIndex((item) => item.id === id);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= this.overlays.length) return;
+    if (index < 0) return;
+    const behind = this.behindCount();
+    // 入れ替え相手がキャラの行なら、配列内の位置は変えずに前後だけを切り替える
+    const crossesCharacter = delta === 1 ? index === behind - 1 : index === behind;
     const next = copyItems(this.overlays);
-    [next[index], next[target]] = [next[target], next[index]];
+    if (crossesCharacter) {
+      next[index].behindCharacter = !next[index].behindCharacter;
+    } else {
+      const target = index + delta;
+      if (target < 0 || target >= next.length) return;
+      [next[index], next[target]] = [next[target], next[index]];
+    }
+    this.commitMove(next, id, delta);
+  }
+
+  /** キャラの行を 1 つ上/下へ動かす（越えたアイテムの前後が切り替わる。配列順は変わらない） */
+  private moveCharacter(delta: -1 | 1): void {
+    const behind = this.behindCount();
+    const index = delta === 1 ? behind : behind - 1;
+    if (index < 0 || index >= this.overlays.length) return;
+    const next = copyItems(this.overlays);
+    next[index].behindCharacter = delta === 1;
+    this.commitMove(next, null, delta);
+  }
+
+  private commitMove(next: OverlayItem[], id: string | null, delta: -1 | 1): void {
     this.overlays = next;
     this.render(
       delta === 1 ? { id, kind: 'down', fallback: 'up' } : { id, kind: 'up', fallback: 'down' }
@@ -311,10 +343,15 @@ export class OverlayPicker {
     this.limitNote.style.display = notes.length > 0 ? 'block' : 'none';
 
     this.list.replaceChildren();
-    const last = this.overlays.length - 1;
+    const behind = this.behindCount();
+    // キャラの行を含めた一覧上の末尾の位置
+    const last = this.overlays.length;
     this.overlays.forEach((item, index) => {
-      this.list.appendChild(this.buildRow(item, index === 0, index === last));
+      const position = index < behind ? index : index + 1;
+      this.list.appendChild(this.buildRow(item, position === 0, position === last));
     });
+    const characterRow = this.buildCharacterRow(behind === 0, behind === last);
+    this.list.insertBefore(characterRow, this.list.children[behind] ?? null);
 
     if (focus) {
       this.restoreFocus(focus);
@@ -325,9 +362,10 @@ export class OverlayPicker {
 
   /** 作り直した行の同じ id・同じ種類のコントロールにフォーカスを戻す */
   private restoreFocus(target: FocusTarget): void {
-    const row = Array.from(this.list.querySelectorAll<HTMLElement>('.overlay-item')).find(
-      (el) => el.dataset.id === target.id
-    );
+    const row =
+      target.id === null
+        ? this.list.querySelector<HTMLElement>('.overlay-character-row')
+        : this.findRow(target.id);
     if (!row) return;
     const find = (kind: FocusKind): HTMLInputElement | HTMLButtonElement | null =>
       row.querySelector<HTMLInputElement | HTMLButtonElement>(
@@ -383,6 +421,29 @@ export class OverlayPicker {
 
     row.append(thumb, name, enabled, placementToggle, up, down, remove);
     if (isOpen) row.appendChild(this.buildPlacement(item));
+    return row;
+  }
+
+  private buildCharacterRow(isFirst: boolean, isLast: boolean): HTMLDivElement {
+    const row = document.createElement('div');
+    row.className = 'overlay-character-row';
+
+    const icon = document.createElement('span');
+    icon.className = 'overlay-character-icon';
+    icon.setAttribute('aria-hidden', 'true');
+
+    const name = document.createElement('span');
+    name.className = 'overlay-character-name';
+    name.textContent = 'キャラクター本体';
+
+    const up = this.buildButton('overlay-move-up', '↑', 'キャラクター本体を上へ', isFirst, () =>
+      this.moveCharacter(-1)
+    );
+    const down = this.buildButton('overlay-move-down', '↓', 'キャラクター本体を下へ', isLast, () =>
+      this.moveCharacter(1)
+    );
+
+    row.append(icon, name, up, down);
     return row;
   }
 
