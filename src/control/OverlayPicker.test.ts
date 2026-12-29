@@ -10,6 +10,7 @@ function items(n: number): OverlayItem[] {
     src: `/path/item${i}.png`,
     enabled: true,
     ...OVERLAY_PLACEMENT_DEFAULT,
+    followSway: true,
   }));
 }
 
@@ -57,8 +58,8 @@ describe('OverlayPicker', () => {
     it('行数・順序・ファイル名・サムネイル src が表示されること', () => {
       const p = create({
         initialOverlays: [
-          { id: 'a', src: '/Users/x/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 },
-          { id: 'b', src: 'C:\\Users\\x\\ribbon.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0 },
+          { id: 'a', src: '/Users/x/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
+          { id: 'b', src: 'C:\\Users\\x\\ribbon.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
         ],
       });
       expect(ids(p)).toEqual(['a', 'b']);
@@ -221,7 +222,7 @@ describe('OverlayPicker', () => {
       expect(a).not.toBe(b);
       expect(a.overlays).not.toBe(b.overlays);
       a.overlays[0].enabled = false;
-      a.overlays.push({ id: 'x', src: '/x.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 });
+      a.overlays.push({ id: 'x', src: '/x.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true });
       expect(p.getValue().overlays).toHaveLength(2);
       expect(p.getValue().overlays[0].enabled).toBe(true);
     });
@@ -311,7 +312,7 @@ describe('OverlayPicker', () => {
 
     it('初期は閉じており、開くと 3 項目のスライダーと数値欄が範囲・値つきで出ること', () => {
       const p = create({
-        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 20, y: 30, scale: 150, rotation: 0 }],
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 20, y: 30, scale: 150, rotation: 0, followSway: true }],
       });
       expect(panels(p)).toHaveLength(0);
       expect(ptoggle(p, 'a').getAttribute('aria-expanded')).toBe('false');
@@ -396,7 +397,7 @@ describe('OverlayPicker', () => {
 
     it('リセットで 3 項目が既定値に戻り、onChange に渡ること', () => {
       const p = create({
-        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30, rotation: 0 }],
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30, rotation: 0, followSway: true }],
       });
       ptoggle(p, 'a').click();
       (p.getElement().querySelector('.overlay-placement-reset') as HTMLButtonElement).click();
@@ -443,13 +444,63 @@ describe('OverlayPicker', () => {
 
     it('リセットで回転も 0 に戻ること。新規アイテムの回転は 0', () => {
       const p = create({
-        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30, rotation: 77 }],
+        initialOverlays: [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30, rotation: 77, followSway: true }],
       });
       ptoggle(p, 'a').click();
       expect(num(p, 'a', 'rotation').value).toBe('77');
       (p.getElement().querySelector('.overlay-placement-reset') as HTMLButtonElement).click();
       expect(num(p, 'a', 'rotation').value).toBe('0');
       expect(lastValue().overlays[0].rotation).toBe(0);
+    });
+
+    const followSway = (p: OverlayPicker) =>
+      p.getElement().querySelector('input.overlay-follow-sway') as HTMLInputElement;
+    const check = (el: HTMLInputElement, checked: boolean) => {
+      el.checked = checked;
+      el.dispatchEvent(new Event('change'));
+    };
+
+    it('「縦の揺れと同期する」の切り替えで値が変わり onChange が呼ばれ、DOM は作り直されないこと', () => {
+      const p = create({ initialOverlays: items(2) });
+      ptoggle(p, 'id-0').click();
+      const row = rows(p)[0];
+      const panel = panels(p)[0];
+      const box = followSway(p);
+      expect(box.checked).toBe(true);
+      expect(panel.textContent).toContain('縦の揺れと同期する');
+      check(box, false);
+      expect(lastValue().overlays.map((o) => o.followSway)).toEqual([false, true]);
+      check(box, true);
+      expect(lastValue().overlays[0].followSway).toBe(true);
+      expect(onChangeMock).toHaveBeenCalledTimes(2);
+      expect(rows(p)[0]).toBe(row);
+      expect(panels(p)[0]).toBe(panel);
+      expect(followSway(p)).toBe(box);
+    });
+
+    it('リセットで followSway が true に戻り、表示も更新されること', () => {
+      const p = create({ initialOverlays: items(1).map((o) => ({ ...o, followSway: false })) });
+      ptoggle(p, 'id-0').click();
+      expect(followSway(p).checked).toBe(false);
+      (p.getElement().querySelector('.overlay-placement-reset') as HTMLButtonElement).click();
+      expect(followSway(p).checked).toBe(true);
+      expect(lastValue().overlays[0].followSway).toBe(true);
+      expect(onChangeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('setValue で followSway の表示が反映されること（onChange は呼ばない）', () => {
+      const p = create({ initialOverlays: items(1) });
+      ptoggle(p, 'id-0').click();
+      p.setValue({ overlays: items(1).map((o) => ({ ...o, followSway: false })) });
+      expect(followSway(p).checked).toBe(false);
+      expect(p.getValue().overlays[0].followSway).toBe(false);
+      expect(onChangeMock).not.toHaveBeenCalled();
+    });
+
+    it('新規アイテムの followSway は true であること', () => {
+      const p = create();
+      pick(p, ['new.png']);
+      expect(lastValue().overlays[0].followSway).toBe(true);
     });
 
     it('開いている行は並べ替え・個別トグルで作り直しても開いたままであること', () => {
@@ -482,7 +533,7 @@ describe('OverlayPicker', () => {
       const p = create({ initialOverlays: items(2) });
       ptoggle(p, 'id-0').click();
       p.setValue({
-        overlays: [{ id: 'id-0', src: '/path/item0.png', enabled: true, x: 11, y: 22, scale: 33, rotation: 0 }],
+        overlays: [{ id: 'id-0', src: '/path/item0.png', enabled: true, x: 11, y: 22, scale: 33, rotation: 0, followSway: true }],
       });
       expect(range(p, 'id-0', 'x').value).toBe('11');
       expect(num(p, 'id-0', 'scale').value).toBe('33');

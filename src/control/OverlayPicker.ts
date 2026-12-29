@@ -10,6 +10,7 @@ import type { OverlayItem } from '../shared/types.js';
 import {
   DEFAULT_CONFIG,
   MAX_OVERLAY_ITEMS,
+  OVERLAY_FOLLOW_SWAY_DEFAULT,
   OVERLAY_PLACEMENT_DEFAULT,
   OVERLAY_PLACEMENT_RANGE,
 } from '../shared/constants.js';
@@ -22,7 +23,7 @@ export interface OverlayPickerValue {
 
 export interface OverlayPickerOptions {
   /**
-   * 変更（追加・削除・並べ替え・個別 ON/OFF・全体トグル・x / y / scale / rotation・リセット）のコールバック。
+   * 変更（追加・削除・並べ替え・個別 ON/OFF・全体トグル・x / y / scale / rotation / followSway・リセット）のコールバック。
    * 常に完全な新しい配列を渡す。自動保存する想定
    */
   onChange: (value: OverlayPickerValue) => void;
@@ -208,7 +209,13 @@ export class OverlayPicker {
         skipped++;
         continue;
       }
-      added.push({ id: this.createId(), src: path, enabled: true, ...OVERLAY_PLACEMENT_DEFAULT });
+      added.push({
+        id: this.createId(),
+        src: path,
+        enabled: true,
+        ...OVERLAY_PLACEMENT_DEFAULT,
+        followSway: OVERLAY_FOLLOW_SWAY_DEFAULT,
+      });
     }
     this.skippedCount = skipped;
     this.unsupportedCount = unsupported;
@@ -247,7 +254,7 @@ export class OverlayPicker {
   }
 
   /** 配置値を更新する。リストは作り直さず、該当行の DOM だけをその場で更新する */
-  private setPlacement(id: string, patch: Partial<Record<PlacementKey, number>>): void {
+  private setPlacement(id: string, patch: Partial<Pick<OverlayItem, PlacementKey | 'followSway'>>): void {
     this.overlays = this.overlays.map((item) => (item.id === id ? { ...item, ...patch } : item));
     this.syncPlacementDom(id);
     this.notifyChange();
@@ -263,6 +270,8 @@ export class OverlayPicker {
       if (range && range.value !== String(item[key])) range.value = String(item[key]);
       if (number && number.value !== String(item[key])) number.value = String(item[key]);
     }
+    const followSway = row.querySelector<HTMLInputElement>('.overlay-follow-sway');
+    if (followSway) followSway.checked = item.followSway;
   }
 
   private move(id: string, delta: -1 | 1): void {
@@ -435,8 +444,25 @@ export class OverlayPicker {
       panel.appendChild(line);
     }
 
+    const followSwayRow = document.createElement('label');
+    followSwayRow.className = 'overlay-follow-sway-row';
+    const followSway = document.createElement('input');
+    followSway.type = 'checkbox';
+    followSway.className = 'overlay-follow-sway';
+    followSway.checked = item.followSway;
+    followSway.addEventListener('change', () =>
+      this.setPlacement(item.id, { followSway: followSway.checked })
+    );
+    const followSwayText = document.createElement('span');
+    followSwayText.textContent = '縦の揺れと同期する';
+    followSwayRow.append(followSway, followSwayText);
+    panel.appendChild(followSwayRow);
+
     const reset = this.buildButton('overlay-placement-reset', 'リセット', 'リセット', false, () =>
-      this.setPlacement(item.id, { ...OVERLAY_PLACEMENT_DEFAULT })
+      this.setPlacement(item.id, {
+        ...OVERLAY_PLACEMENT_DEFAULT,
+        followSway: OVERLAY_FOLLOW_SWAY_DEFAULT,
+      })
     );
     reset.removeAttribute('title');
     reset.setAttribute('aria-label', '配置をリセット');

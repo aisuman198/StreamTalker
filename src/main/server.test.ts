@@ -399,7 +399,7 @@ describe('/api/config エンドポイント', () => {
       blinkIntervalVariance: 2000,
       blinkTransitionDuration: 80,
       canvasMargin: 'wide',
-      overlays: [{ id: 'a', src: '/tmp/test/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 30 }],
+      overlays: [{ id: 'a', src: '/tmp/test/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 30, followSway: false }],
     };
 
     beforeAll(
@@ -439,6 +439,11 @@ describe('/api/config エンドポイント', () => {
       const config = JSON.parse(body);
       expect(config.threshold).toBe(0.15);
       expect(config.backgroundColor).toBe('#00FF00');
+    });
+
+    it('overlays[].followSway がそのまま含まれること', async () => {
+      const { body } = await getUrl(`${API_BASE}/api/config`);
+      expect(JSON.parse(body).overlays[0].followSway).toBe(false);
     });
 
     it('canvasMargin と overlays[].rotation が含まれ、overlays の src は書き換わること', async () => {
@@ -670,7 +675,7 @@ describe('/api/config の overlays 書き換え', () => {
     currentConfig = {
       images: { closed_open: '/tmp/c.png', open_open: '/tmp/o.png' },
       overlaysEnabled: true,
-      overlays: [{ id: 'a', src: '/tmp/a.png', enabled: true, x: 12, y: 88, scale: 150, rotation: 0 }],
+      overlays: [{ id: 'a', src: '/tmp/a.png', enabled: true, x: 12, y: 88, scale: 150, rotation: 0, followSway: true }],
     };
     const config = await fetchConfig();
     expect(config.overlays[0]).toMatchObject({ id: 'a', enabled: true, x: 12, y: 88, scale: 150, rotation: 0 });

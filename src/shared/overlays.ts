@@ -1,6 +1,7 @@
 import {
   DEFAULT_CONFIG,
   MAX_OVERLAY_ITEMS,
+  OVERLAY_FOLLOW_SWAY_DEFAULT,
   OVERLAY_PLACEMENT_DEFAULT,
   OVERLAY_PLACEMENT_RANGE,
   CANVAS_MARGIN_VALUES,
@@ -16,7 +17,7 @@ function normalizePlacement(value: unknown, field: 'x' | 'y' | 'scale' | 'rotati
 
 /**
  * 任意の値を OverlayItem[] に正規化する（main / renderer 共用の純粋関数）。
- * 入力は書き換えず、既知フィールド（id / src / enabled / x / y / scale / rotation）だけの新しい配列を返す。
+ * 入力は書き換えず、既知フィールド（id / src / enabled / x / y / scale / rotation / followSway）だけの新しい配列を返す。
  */
 export function normalizeOverlays(value: unknown): OverlayItem[] {
   if (!Array.isArray(value)) return [];
@@ -45,6 +46,7 @@ export function normalizeOverlays(value: unknown): OverlayItem[] {
       y: normalizePlacement(item.y, 'y'),
       scale: normalizePlacement(item.scale, 'scale'),
       rotation: normalizePlacement(item.rotation, 'rotation'),
+      followSway: typeof item.followSway === 'boolean' ? item.followSway : OVERLAY_FOLLOW_SWAY_DEFAULT,
     });
   }
   return result;
