@@ -44,8 +44,8 @@ function makeConfig(): AppConfig {
     ...DEFAULT_CONFIG,
     images: { closed_open: '/a.png', open_open: '/b.png' },
     overlays: [
-      { id: 'o1', src: '/items/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 },
-      { id: 'o2', src: '/items/ribbon.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 },
+      { id: 'o1', src: '/items/hat.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
+      { id: 'o2', src: '/items/ribbon.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
     ],
     overlaysEnabled: true,
   };
@@ -529,6 +529,21 @@ describe('control/index.ts と OverlayPicker の配線', () => {
     const num = document.querySelector<HTMLInputElement>('.overlay-item[data-id="o1"] .overlay-number[data-field="rotation"]')!;
     expect(num.value).toBe('-30');
     expect((document.getElementById('toggle-canvas-margin') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('揺れとの同期の切り替えは自動保存で送られ、外部更新で followSway だけ違っても画面に反映されること', async () => {
+    await boot(makeConfig());
+    openRow('o1');
+    const box = () =>
+      document.querySelector<HTMLInputElement>('.overlay-item[data-id="o1"] .overlay-follow-sway')!;
+    box().checked = false;
+    box().dispatchEvent(new Event('change'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent(0).overlays?.[0].followSway).toBe(false);
+    expect(server.store.overlays[0].followSway).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    externalUpdate(makeConfig()); // followSway だけが違う
+    expect(box().checked).toBe(true);
   });
 
   it('overlays を持たない旧設定でも空で初期化され、DEFAULT_CONFIG.overlays は不変であること', async () => {

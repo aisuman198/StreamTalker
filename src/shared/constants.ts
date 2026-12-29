@@ -23,6 +23,8 @@ export const MAX_OVERLAY_ITEMS = 10;
 
 /** オーバーレイの配置の既定値（固定の制約なので DEFAULT_CONFIG には入れない） */
 export const OVERLAY_PLACEMENT_DEFAULT = { x: 50, y: 50, scale: 100, rotation: 0 } as const;
+/** オーバーレイが縦の揺れと同期するかの既定値（配置の数値とは別に持つ） */
+export const OVERLAY_FOLLOW_SWAY_DEFAULT = true;
 export const OVERLAY_PLACEMENT_RANGE = {
   x: { min: -50, max: 150, step: 1 },
   y: { min: -50, max: 150, step: 1 },

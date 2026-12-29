@@ -9,7 +9,7 @@ describe('normalizeOverlays', () => {
 
   it('正常な要素はそのまま返ること', () => {
     expect(normalizeOverlays([{ id: 'a', src: '/x.png', enabled: false }])).toEqual([
-      { id: 'a', src: '/x.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0 },
+      { id: 'a', src: '/x.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
     ]);
   });
 
@@ -18,7 +18,7 @@ describe('normalizeOverlays', () => {
       null, 1, 'str', [], { id: 'a' }, { id: 'b', src: '' }, { id: 'c', src: 5 },
       { id: 'ok', src: '/ok.png', enabled: true },
     ]);
-    expect(result).toEqual([{ id: 'ok', src: '/ok.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 }]);
+    expect(result).toEqual([{ id: 'ok', src: '/ok.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }]);
   });
 
   it('enabled が boolean でなければ true になること', () => {
@@ -63,7 +63,7 @@ describe('normalizeOverlays', () => {
 
   it('未知フィールドは破棄されること', () => {
     const result = normalizeOverlays([{ id: 'a', src: '/a.png', enabled: true, x: 1, name: 'n' }]);
-    expect(Object.keys(result[0]).sort()).toEqual(['enabled', 'id', 'rotation', 'scale', 'src', 'x', 'y']);
+    expect(Object.keys(result[0]).sort()).toEqual(['enabled', 'followSway', 'id', 'rotation', 'scale', 'src', 'x', 'y']);
   });
 
   it('入力を書き換えず新しいオブジェクトを返すこと', () => {
@@ -159,5 +159,22 @@ describe('normalizeCanvasMargin', () => {
   it.each([undefined, null, '', 'narrow', 'WIDE', 1, true, {}])('不正値・未設定 %s は none になること', (v) => {
     expect(normalizeCanvasMargin(v)).toBe('none');
     expect(DEFAULT_CONFIG.canvasMargin).toBe('none');
+  });
+});
+
+describe('normalizeOverlays の followSway', () => {
+  const one = (extra: Record<string, unknown>) => normalizeOverlays([{ id: 'a', src: '/a.png', ...extra }])[0];
+
+  it('followSway が無ければ true になること', () => {
+    expect(one({}).followSway).toBe(true);
+  });
+
+  it.each([undefined, null, 0, 1, '', 'false', {}])('boolean でない %s は true になること', (v) => {
+    expect(one({ followSway: v }).followSway).toBe(true);
+  });
+
+  it('boolean はそのまま保持されること', () => {
+    expect(one({ followSway: false }).followSway).toBe(false);
+    expect(one({ followSway: true }).followSway).toBe(true);
   });
 });

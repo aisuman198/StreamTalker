@@ -43,6 +43,8 @@ export interface OverlayItem {
   scale: number;
   /** 回転角（度、時計回りが正）。アイテムの中心が軸 */
   rotation: number;
+  /** 縦の揺れ (sway) と同期するか。false のアイテムは揺れずに固定表示 */
+  followSway: boolean;
 }
 
 // 表示枠の余白（none = 余白なし、wide = キャラの周囲に上下左右 1/2 個分の余白）

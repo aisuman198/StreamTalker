@@ -40,8 +40,8 @@ describe('applyRendererConfig', () => {
     expect(renderer.setOverlays).toHaveBeenCalledTimes(1);
     expect(renderer.setOverlays).toHaveBeenCalledWith(
       [
-        { id: 'x', src: 'o1.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0 },
-        { id: 'overlay-1', src: 'o2.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 },
+        { id: 'x', src: 'o1.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
+        { id: 'overlay-1', src: 'o2.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
       ],
       false,
     );
@@ -79,14 +79,14 @@ describe('applyRendererConfig', () => {
       images,
       canvasMargin: 'none',
       overlaysEnabled: true,
-      overlays: [{ id: 'old', src: 'old.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 }],
+      overlays: [{ id: 'old', src: 'old.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }],
     } as unknown as AppConfig;
     const second = {
       ...DEFAULT_CONFIG,
       images,
       canvasMargin: 'wide',
       overlaysEnabled: false,
-      overlays: [{ id: 'new', src: 'new.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 }],
+      overlays: [{ id: 'new', src: 'new.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }],
     } as unknown as AppConfig;
 
     const p1 = applyRendererConfig(asRenderer(renderer), first);
@@ -96,7 +96,7 @@ describe('applyRendererConfig', () => {
 
     expect(renderer.setOverlays).toHaveBeenCalledTimes(1);
     expect(renderer.setOverlays.mock.calls.at(-1)).toEqual([
-      [{ id: 'new', src: 'new.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0 }],
+      [{ id: 'new', src: 'new.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }],
       false,
     ]);
     expect(renderer.setCanvasMargin).toHaveBeenCalledTimes(1);
