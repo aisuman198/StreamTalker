@@ -132,6 +132,22 @@ describe('ConfigStore', () => {
       expect(store.getAll().overlays[0].followSway).toBe(false);
     });
 
+    it('behindCharacter が無い既存データは false が補完され、true は先頭に並べて保存・復元されること', () => {
+      mockData.overlays = [
+        { id: 'a', src: '/a.png', enabled: true },
+        { id: 'b', src: '/b.png', enabled: true },
+      ];
+      const store = new ConfigStore();
+      store.init();
+      const [a, b] = store.getAll().overlays;
+      expect([a.behindCharacter, b.behindCharacter]).toEqual([false, false]);
+      store.setAll({ overlays: [a, { ...b, behindCharacter: true }] });
+      expect(store.getAll().overlays.map((o) => [o.id, o.behindCharacter])).toEqual([
+        ['b', true],
+        ['a', false],
+      ]);
+    });
+
     it('canvasMargin・rotation が無い既存データでも既定値が補完されること', () => {
       delete mockData.canvasMargin;
       mockData.overlays = [{ id: 'a', src: '/a.png', enabled: true, x: 10, y: 20, scale: 30 }];
@@ -164,7 +180,7 @@ describe('ConfigStore', () => {
     it('setAll は rotation を丸めて保存する', () => {
       const store = new ConfigStore();
       store.init();
-      store.setAll({ overlays: [{ id: 'a', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 999, followSway: true }] });
+      store.setAll({ overlays: [{ id: 'a', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 999, followSway: true, behindCharacter: false }] });
       expect(store.getAll().overlays[0].rotation).toBe(180);
     });
   });
@@ -191,7 +207,7 @@ describe('ConfigStore', () => {
       const store = new ConfigStore();
       store.init();
       const all = store.getAll();
-      expect(all.overlays).toEqual([{ id: 'overlay-0', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }]);
+      expect(all.overlays).toEqual([{ id: 'overlay-0', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false }]);
       expect(all.overlaysEnabled).toBe(true);
     });
 
@@ -199,34 +215,34 @@ describe('ConfigStore', () => {
       const store = new ConfigStore();
       store.init();
       store.setAll({ overlays: [
-        { id: 'a', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
-        { id: 'b', src: '/b.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
+        { id: 'a', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false },
+        { id: 'b', src: '/b.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false },
       ] });
-      store.setAll({ overlays: [{ id: 'b', src: '/b.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }] });
-      expect(store.getAll().overlays).toEqual([{ id: 'b', src: '/b.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }]);
+      store.setAll({ overlays: [{ id: 'b', src: '/b.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false }] });
+      expect(store.getAll().overlays).toEqual([{ id: 'b', src: '/b.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false }]);
     });
 
     it('setAll() は不正値を正規化して保存すること', () => {
       const store = new ConfigStore();
       store.init();
       store.setAll({ overlays: [{ src: '/a.png' }, { id: 'bad' }] as never, overlaysEnabled: 'x' as never });
-      expect(mockData.overlays).toEqual([{ id: 'overlay-0', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }]);
+      expect(mockData.overlays).toEqual([{ id: 'overlay-0', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false }]);
       expect(mockData.overlaysEnabled).toBe(true);
     });
 
     it('overlays を含まない setAll() は overlays を変更しないこと', () => {
       const store = new ConfigStore();
       store.init();
-      store.setAll({ overlays: [{ id: 'a', src: '/a.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }], overlaysEnabled: false });
+      store.setAll({ overlays: [{ id: 'a', src: '/a.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false }], overlaysEnabled: false });
       store.setAll({ threshold: 0.4 });
-      expect(store.getAll().overlays).toEqual([{ id: 'a', src: '/a.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }]);
+      expect(store.getAll().overlays).toEqual([{ id: 'a', src: '/a.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false }]);
       expect(store.getAll().overlaysEnabled).toBe(false);
     });
 
     it('DEFAULT_CONFIG.overlays を書き換えないこと', () => {
       const store = new ConfigStore();
       store.init();
-      store.setAll({ overlays: [{ id: 'a', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }] });
+      store.setAll({ overlays: [{ id: 'a', src: '/a.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false }] });
       expect(DEFAULT_CONFIG.overlays).toEqual([]);
     });
   });

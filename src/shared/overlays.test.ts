@@ -9,7 +9,7 @@ describe('normalizeOverlays', () => {
 
   it('正常な要素はそのまま返ること', () => {
     expect(normalizeOverlays([{ id: 'a', src: '/x.png', enabled: false }])).toEqual([
-      { id: 'a', src: '/x.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true },
+      { id: 'a', src: '/x.png', enabled: false, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false },
     ]);
   });
 
@@ -18,7 +18,7 @@ describe('normalizeOverlays', () => {
       null, 1, 'str', [], { id: 'a' }, { id: 'b', src: '' }, { id: 'c', src: 5 },
       { id: 'ok', src: '/ok.png', enabled: true },
     ]);
-    expect(result).toEqual([{ id: 'ok', src: '/ok.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true }]);
+    expect(result).toEqual([{ id: 'ok', src: '/ok.png', enabled: true, x: 50, y: 50, scale: 100, rotation: 0, followSway: true, behindCharacter: false }]);
   });
 
   it('enabled が boolean でなければ true になること', () => {
@@ -63,7 +63,7 @@ describe('normalizeOverlays', () => {
 
   it('未知フィールドは破棄されること', () => {
     const result = normalizeOverlays([{ id: 'a', src: '/a.png', enabled: true, x: 1, name: 'n' }]);
-    expect(Object.keys(result[0]).sort()).toEqual(['enabled', 'followSway', 'id', 'rotation', 'scale', 'src', 'x', 'y']);
+    expect(Object.keys(result[0]).sort()).toEqual(['behindCharacter', 'enabled', 'followSway', 'id', 'rotation', 'scale', 'src', 'x', 'y']);
   });
 
   it('入力を書き換えず新しいオブジェクトを返すこと', () => {
@@ -176,5 +176,36 @@ describe('normalizeOverlays の followSway', () => {
   it('boolean はそのまま保持されること', () => {
     expect(one({ followSway: false }).followSway).toBe(false);
     expect(one({ followSway: true }).followSway).toBe(true);
+  });
+});
+
+describe('normalizeOverlays の behindCharacter', () => {
+  const raw = (id: string, behindCharacter?: unknown) => ({ id, src: `/${id}.png`, behindCharacter });
+  const idsOf = (v: unknown) => normalizeOverlays(v).map((o) => o.id);
+
+  it.each([undefined, null, 0, 1, '', 'true', {}])('boolean でない %s は false になること', (v) => {
+    expect(normalizeOverlays([raw('a', v)])[0].behindCharacter).toBe(false);
+  });
+
+  it('boolean はそのまま保持されること', () => {
+    expect(normalizeOverlays([raw('a', true)])[0].behindCharacter).toBe(true);
+    expect(normalizeOverlays([raw('a', false)])[0].behindCharacter).toBe(false);
+  });
+
+  it('混在した配列は behind が先頭に並び、各グループ内の順序は保たれること', () => {
+    const input = [raw('f1'), raw('b1', true), raw('f2', false), raw('b2', true)];
+    const snapshot = structuredClone(input);
+    expect(idsOf(input)).toEqual(['b1', 'b2', 'f1', 'f2']);
+    expect(input).toEqual(snapshot);
+  });
+
+  it('上限の切り詰めは入力順で行い、その後で並べ替えること', () => {
+    const input = [
+      ...Array.from({ length: MAX_OVERLAY_ITEMS }, (_, i) => raw(`f${i}`)),
+      raw('over', true),
+    ];
+    const result = idsOf(input);
+    expect(result).toHaveLength(MAX_OVERLAY_ITEMS);
+    expect(result).not.toContain('over');
   });
 });

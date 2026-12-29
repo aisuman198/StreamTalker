@@ -38,7 +38,7 @@ let autoFailures = 0;
 /** overlays と overlaysEnabled を比較用の文字列にする（キー順に依存しない） */
 function overlaySignature(items: readonly OverlayItem[] | undefined, enabled: boolean | undefined): string {
   const rows = (items ?? []).map(
-    (o) => `${o.id}|${o.src}|${o.enabled}|${o.x}|${o.y}|${o.scale}|${o.rotation}|${o.followSway}`
+    (o) => `${o.id}|${o.src}|${o.enabled}|${o.x}|${o.y}|${o.scale}|${o.rotation}|${o.followSway}|${o.behindCharacter}`
   );
   return `${enabled ?? DEFAULT_CONFIG.overlaysEnabled}#${rows.join(';')}`;
 }

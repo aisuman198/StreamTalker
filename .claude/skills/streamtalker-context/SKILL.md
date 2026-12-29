@@ -53,7 +53,7 @@ src/
   shared/             # 型定義・定数（main / renderer / control で共有）
     types.ts          # AppConfig, FaceState, ImageConfig, ImageStateKey, OverlayItem
     constants.ts      # DEFAULT_CONFIG, MAX_OVERLAY_ITEMS, FFT_SIZE, PREVIEW_SERVER_PORT
-    overlays.ts       # normalizeOverlays / normalizeOverlaysEnabled（共用の正規化）
+    overlays.ts       # normalizeOverlays / normalizeOverlaysEnabled / orderByLayer（共用の正規化）
     ipcEvents.ts      # IPC チャンネル名定数
   test/
     setup.ts          # Vitest グローバルセットアップ
@@ -104,7 +104,7 @@ interface AppConfig {
   blinkTransitionDuration: number; // 瞬き遷移時間 (ms)
   canvasMargin: 'none' | 'wide';   // 表示枠の余白（'wide' = キャラの周囲に上下左右 1/2 個分）
   overlaysEnabled: boolean;        // 装飾アイテム全体の ON/OFF
-  overlays: OverlayItem[];         // 装飾アイテム（配列順 = 重ね順、後ろほど手前）
+  overlays: OverlayItem[];         // 装飾アイテム（配列順 = 重ね順、後ろほど手前。behindCharacter のものが先頭）
 }
 
 interface OverlayItem {
@@ -116,6 +116,7 @@ interface OverlayItem {
   scale: number;    // 大きさ %（100 = 素材 1px がキャラ画像 1px）
   rotation: number; // 回転（度、時計回りが正、中心が軸。-180〜180、既定 0）
   followSway: boolean; // 上下揺れと同期するか（既定 true、false は固定表示）
+  behindCharacter: boolean; // キャラ本体の後ろに描くか（既定 false）。true は配列内で false より前
 }
 ```
 
@@ -144,6 +145,7 @@ export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
 export const MAX_OVERLAY_ITEMS = 10;
 // 配置の既定値 { x: 50, y: 50, scale: 100, rotation: 0 } と範囲（rotation は -180〜180）
 // 揺れと同期するかの既定値は OVERLAY_FOLLOW_SWAY_DEFAULT = true
+// キャラの後ろに描くかの既定値は OVERLAY_BEHIND_CHARACTER_DEFAULT = false
 // 余白 'wide' の各辺の余白（キャラ幅・高さ比）。選択肢は CANVAS_MARGIN_VALUES
 export const CANVAS_MARGIN_WIDE_RATIO = 0.5;
 ```
@@ -265,7 +267,8 @@ window.addEventListener('beforeunload', () => clearInterval(debugTimer));
 
 ## 装飾アイテム（オーバーレイ）の要点
 
-- `draw()` で sway の `offsetY` を 1 回だけ計算し顔と全オーバーレイで共有（`followSway: false` のアイテムは offsetY を 0 にする）。顔を描けたフレームだけオーバーレイを描く（配列順、後ろほど手前）
+- `draw()` で sway の `offsetY` を 1 回だけ計算し顔と全オーバーレイで共有（`followSway: false` のアイテムは offsetY を 0 にする）。顔を描けたフレームだけオーバーレイを描く。描画順は「behindCharacter のアイテム → 顔 → 手前のアイテム」（各グループ内は配列順、後ろほど手前）
+- 重なり順は「配列順 + `behindCharacter`」で表し、true が配列の先頭に並ぶ（`orderByLayer` が保証）。`OverlayPicker` は「キャラクター本体」の行（`.overlay-character-row`）を一覧に 1 つ表示し、それを越える ↑↓ は `behindCharacter` を切り替える（配列順は不変）。「リセット」では変えない。`overlaySignature` に含める
 - `overlays` は配列なので control 側ではマージせず丸ごと置き換える。`DEFAULT_CONFIG.overlays` は共有配列なので書き換えない
 - 正規化は `normalizeOverlays`（`shared/overlays.ts`）に一元化（`configStore` の getAll/setAll と `applyRendererConfig`）
 - `server.ts` の `rewriteImagePaths` は `overlays[].src` も `/api/image` URL に書き換える
@@ -275,7 +278,7 @@ window.addEventListener('beforeunload', () => clearInterval(debugTimer));
 - 表示枠の余白 `canvasMargin`（`'none'` | `'wide'`、既定 `'none'`）: `FaceRenderer.faceRect()` が顔を描く矩形を 1 か所で計算（`'none'` = キャンバス全体、`'wide'` = 中央に幅・高さ 1/2、k = 1/(1+2×`CANVAS_MARGIN_WIDE_RATIO`)）。顔・アイテム位置・大きさ・sway 振れ幅（rect.h 基準）すべてが faceRect を使う。正規化は `normalizeCanvasMargin`（`shared/overlays.ts`）。UI はパラメータータブのチェックボックス（保存ボタン）。ON 時は OBS ブラウザソースの幅・高さを 2 倍にする
 - 回転 `rotation`: 0 以外のときだけ save → translate(中心) → rotate(ラジアン) → 中心基準 drawImage → restore。0 のときの drawImage 引数は従来通り。control の `overlaySignature` に rotation を含める
 - 揺れとの同期 `followSway`: 既定は `OVERLAY_FOLLOW_SWAY_DEFAULT`（true）で `normalizeOverlays` が補完。UI は「配置」内のチェックボックス（`.overlay-follow-sway`、即時保存、「リセット」で true に戻る）。`overlaySignature` に含める
-- テスト件数: 350 件
+- テスト件数: 382 件
 - アイテムタブの操作はすべて即時自動保存（`onChange` 1 本、overlays と overlaysEnabled だけ送る、約 50ms スロットル、失敗時は 1000ms 間隔で最大 5 回再送）。保存ボタンは保留中の自動保存を取り消して `currentConfig` 全体を送る
 - `CONFIG_UPDATED` は書き込みの送信元（設定画面）には送られず、設定画面に届くのは外部更新だけ。ピッカーは未送信の変更または送信中の書き込みがある間は `setValue` しない。保存ボタンが失敗したら取り消した自動保存を再送する
 

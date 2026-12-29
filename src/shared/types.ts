@@ -27,7 +27,7 @@ export interface ImageConfig {
   'half_closed'?: string;
 }
 
-// アバターの手前に重ねる装飾アイテム（キャラ画像と同じ大きさの透過 PNG を想定）
+// アバターに重ねる装飾アイテム（キャラ画像と同じ大きさの透過 PNG を想定）
 export interface OverlayItem {
   /** 行を見分ける一意 ID */
   id: string;
@@ -45,6 +45,8 @@ export interface OverlayItem {
   rotation: number;
   /** 縦の揺れ (sway) と同期するか。false のアイテムは揺れずに固定表示 */
   followSway: boolean;
+  /** キャラ本体の後ろに描くか。true のアイテムは配列内で false のアイテムより前に並ぶ */
+  behindCharacter: boolean;
 }
 
 // 表示枠の余白（none = 余白なし、wide = キャラの周囲に上下左右 1/2 個分の余白）
@@ -67,5 +69,5 @@ export interface AppConfig {
   swayPeriodMs: number;            // 上下揺れ 1 往復の時間 (ms)
   canvasMargin: CanvasMargin;      // 表示枠の余白（装飾アイテムがキャラの外にはみ出せるようにする）
   overlaysEnabled: boolean;        // 装飾アイテム全体の ON/OFF
-  overlays: OverlayItem[];         // 装飾アイテム（配列順 = 重ね順、後ろほど手前）
+  overlays: OverlayItem[];         // 装飾アイテム（配列順 = 重ね順、後ろほど手前。behindCharacter のものが先頭に並ぶ）
 }
