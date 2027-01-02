@@ -6,7 +6,6 @@ export interface AudioAnalyserOptions {
   smoothingTimeConstant?: number;
   pollingInterval?: number;
   lipSyncCycleMs?: number;
-  deviceId?: string | null;
 }
 
 // 発話中のリップシンクアニメーションシーケンス（open→half→closed→half→open→...）
@@ -54,14 +53,6 @@ export class AudioAnalyser {
 
   get speaking(): boolean {
     return this.isSpeaking;
-  }
-
-  // マイクデバイスの一覧を取得
-  static async getAudioDevices(): Promise<MediaDeviceInfo[]> {
-    // getUserMediaを先に呼んでパーミッションを得る
-    await navigator.mediaDevices.getUserMedia({ audio: true }).then(s => s.getTracks().forEach(t => t.stop()));
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    return devices.filter(d => d.kind === 'audioinput');
   }
 
   // 音声解析を開始

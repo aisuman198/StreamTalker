@@ -1,12 +1,13 @@
 import { AudioAnalyser } from './AudioAnalyser';
 import { BlinkStateMachine } from './BlinkStateMachine';
+import { NEUTRAL_FACE_STATE } from '../shared/constants';
 import type { FaceState, MouthState, EyeState, AppConfig } from '../shared/types';
 
 export class StateManager {
   private analyser: AudioAnalyser;
   private blinkMachine: BlinkStateMachine;
 
-  private _faceState: FaceState = { mouth: 'closed', eye: 'open' };
+  private _faceState: FaceState = NEUTRAL_FACE_STATE;
   private onStateChange?: (state: FaceState) => void;
 
   constructor() {
@@ -71,10 +72,6 @@ export class StateManager {
       intervalVariance: config.blinkIntervalVariance,
       transitionDuration: config.blinkTransitionDuration,
     });
-  }
-
-  static async getAudioDevices(): Promise<MediaDeviceInfo[]> {
-    return AudioAnalyser.getAudioDevices();
   }
 
   private updateFaceState(newState: FaceState): void {

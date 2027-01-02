@@ -1,6 +1,6 @@
 /**
  * OS を問わずローカルファイルパスを扱うためのユーティリティ。
- * renderer / control（ブラウザ環境）から使うため Node.js の path モジュールには依存しない。
+ * main（Node.js）と renderer / control（ブラウザ環境）の両方から使うため、どちらかにしかない API には依存しない。
  */
 
 /** Windows のドライブレター付き絶対パス（C:\foo, C:/foo） */
@@ -31,4 +31,14 @@ export function toFileUrl(path: string): string {
     return `file:${path.replace(/\\/g, '/')}`;
   }
   return `file://${path}`;
+}
+
+/**
+ * ローカルファイルのパスを、プレビューサーバーの画像 API（/api/image）の URL に変換する。
+ * パスは UTF-8 のバイト列を base64 にして渡す。base64 の '+' はクエリ中で空白として解釈されるため
+ * encodeURIComponent する。受け取り側は server.ts の /api/image
+ */
+export function toImageApiUrl(filePath: string, port: number): string {
+  const binary = Array.from(new TextEncoder().encode(filePath), (byte) => String.fromCharCode(byte)).join('');
+  return `http://localhost:${port}/api/image?src=${encodeURIComponent(btoa(binary))}`;
 }

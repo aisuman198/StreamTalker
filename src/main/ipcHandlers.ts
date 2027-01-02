@@ -29,13 +29,6 @@ export function registerIpcHandlers(
     return { success: true };
   });
 
-  // オーディオデバイス一覧取得ハンドラー
-  ipcMain.handle(IPC_EVENTS.AUDIO_DEVICES_GET, async (): Promise<unknown[]> => {
-    // レンダラー側の navigator.mediaDevices.enumerateDevices() で取得するため、
-    // メインプロセスでは空配列を返す
-    return [];
-  });
-
   // 顔状態受信ハンドラー（Electron renderer → main → /api/state 経由で OBS へ）
   ipcMain.on(IPC_EVENTS.FACE_STATE_UPDATED, (_event, state: FaceState) => {
     onFaceStateChange?.(state);

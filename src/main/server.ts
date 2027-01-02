@@ -1,7 +1,8 @@
 import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
-import { PREVIEW_SERVER_PORT } from '../shared/constants.js';
+import { NEUTRAL_FACE_STATE, PREVIEW_SERVER_PORT, SUPPORTED_IMAGE_EXTENSIONS } from '../shared/constants.js';
+import { toImageApiUrl } from '../shared/pathUtils.js';
 import type { AppConfig, FaceState } from '../shared/types.js';
 
 const MIME_TYPES: Record<string, string> = {
@@ -17,21 +18,16 @@ const MIME_TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 
-const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg']);
-
 /** `createPreviewServer` の戻り値型（http.Server + pushState） */
 export interface PreviewServerResult extends http.Server {
   /** 接続中の全 SSE クライアントに FaceState をプッシュする */
   pushState: (state: FaceState) => void;
 }
 
-/** 絶対ファイルパス（POSIX / Windows とも）を /api/image エンドポイント URL に変換する */
-function toImageApiUrl(filePath: string, port: number): string {
-  if (!filePath) return filePath;
-  if (filePath.startsWith('http://') || filePath.startsWith('https://')) return filePath;
-  // base64 の '+' はクエリ中で空白として解釈されるため encodeURIComponent する（renderer の toSrc と同じ）
-  const encoded = encodeURIComponent(Buffer.from(filePath).toString('base64'));
-  return `http://localhost:${port}/api/image?src=${encoded}`;
+/** 設定に保存された画像パスを、OBS から読める URL にする。空文字と URL はそのまま返す */
+function toServedUrl(src: string, port: number): string {
+  if (!src || src.startsWith('http://') || src.startsWith('https://')) return src;
+  return toImageApiUrl(src, port);
 }
 
 /** config の images / overlays 内の絶対パスを HTTP API URL に書き換えた新しいオブジェクトを返す */
@@ -40,14 +36,14 @@ function rewriteImagePaths(config: AppConfig, port: number): AppConfig {
   if (config.images) {
     const rewritten: Record<string, string> = {};
     for (const [key, value] of Object.entries(config.images)) {
-      rewritten[key] = value ? toImageApiUrl(value as string, port) : (value as string);
+      rewritten[key] = toServedUrl(value as string, port);
     }
     result.images = rewritten as unknown as AppConfig['images'];
   }
   if (Array.isArray(config.overlays)) {
     result.overlays = config.overlays.map((item) => ({
       ...item,
-      src: item.src ? toImageApiUrl(item.src, port) : item.src,
+      src: toServedUrl(item.src, port),
     }));
   }
   return result;
@@ -96,7 +92,7 @@ export function createPreviewServer(
 
     // /api/state エンドポイント（ポーリング用フォールバック）
     if (pathname === '/api/state') {
-      const state = getState ? getState() : { mouth: 'closed', eye: 'open' };
+      const state = getState ? getState() : NEUTRAL_FACE_STATE;
       res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
       res.end(JSON.stringify(state));
       return;
@@ -114,7 +110,7 @@ export function createPreviewServer(
       res.flushHeaders();
 
       // 接続直後に現在の状態を送信
-      const initial = getState ? getState() : { mouth: 'closed', eye: 'open' };
+      const initial = getState ? getState() : NEUTRAL_FACE_STATE;
       res.write(`data: ${JSON.stringify(initial)}\n\n`);
 
       sseClients.add(res);
@@ -141,7 +137,7 @@ export function createPreviewServer(
         return;
       }
       const ext = path.extname(imagePath).toLowerCase();
-      if (!IMAGE_EXTENSIONS.has(ext)) {
+      if (!SUPPORTED_IMAGE_EXTENSIONS.includes(ext)) {
         res.writeHead(403);
         res.end('Forbidden');
         return;

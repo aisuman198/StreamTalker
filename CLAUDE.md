@@ -20,7 +20,7 @@
 ## よく使うコマンド
 
 ```bash
-npm test        # テスト実行（382件）
+npm test        # テスト実行（401件）
 npm run build   # ビルド
 npm start       # アプリ起動
 ```
@@ -88,7 +88,8 @@ src/
     tabs.ts           # 設定画面のタブ切り替え（画像 / アイテム / パラメーター）
   shared/
     types.ts          # AppConfig, FaceState, ImageConfig, ImageStateKey, OverlayItem
-    constants.ts      # DEFAULT_CONFIG, MAX_OVERLAY_ITEMS, OVERLAY_PLACEMENT_DEFAULT / RANGE, FFT_SIZE, PREVIEW_SERVER_PORT
+    constants.ts      # DEFAULT_CONFIG, MAX_OVERLAY_ITEMS, OVERLAY_PLACEMENT_DEFAULT / RANGE, NEUTRAL_FACE_STATE, SUPPORTED_IMAGE_EXTENSIONS, FFT_SIZE, PREVIEW_SERVER_PORT
+    pathUtils.ts      # ローカルパスの判定と、file:// / 画像 API（/api/image）の URL への変換（main / renderer / control 共用）
     overlays.ts       # normalizeOverlays / normalizeOverlaysEnabled / orderByLayer（main / renderer / control 共用の正規化）
     ipcEvents.ts      # IPC チャンネル名定数
   test/
@@ -350,7 +351,7 @@ rAF ループはアニメーション継続と Canvas の維持を目的とす�
 - **正規化の一元化**: `normalizeOverlays` / `normalizeOverlaysEnabled`（`shared/overlays.ts`）に集約。`configStore` の `getAll` / `setAll` と `applyRendererConfig` で使う
 - **OBS 対応**: `server.ts` の `rewriteImagePaths` は `images` に加えて `overlays[].src` も `/api/image` URL に書き換える
 - **世代カウンタ**: `applyRendererConfig` は renderer ごとの世代カウンタを持ち、画像ロード中に新しい呼び出しが来たら古い呼び出しは適用せず、最後の呼び出しだけが適用を完了する
-- **対応拡張子**: `OverlayPicker` の `SUPPORTED_EXTENSIONS` は `server.ts` の `IMAGE_EXTENSIONS` と揃える必要がある（片方だけ変えると対象外が 403 で表示されない）
+- **対応拡張子**: `shared/constants.ts` の `SUPPORTED_IMAGE_EXTENSIONS` を、`OverlayPicker`（追加できる範囲）と `server.ts`（`/api/image` が配信を許可する範囲）の両方で使う。別々に書かない（ずれると、追加できるのに 403 で表示されない画像ができる）
 - **反映タイミング**: アイテムタブの操作（追加・削除・並べ替え・個別 / 全体 ON/OFF・x / y / scale / rotation / followSway / behindCharacter・リセット）はすべて即時に自動保存される（保存ボタン不要）。他タブ（画像・パラメーター）は従来どおり保存ボタン。OBS には既存のポーリング（3 秒）で反映される
 - **自動保存（`control/index.ts`）**: `OverlayPicker` の `onChange` 1 本で、`overlays` と `overlaysEnabled` だけを `setConfig` に送る（他タブの未保存の編集を巻き込まない）。約 50ms のスロットル（最初は即送信、以降は末尾の値を必ず送る）。失敗時はエラー表示し、1000ms 間隔で最大 5 回再送する（新しい変更・保存ボタンでやり直し）。保存ボタンは送信前に保留中の自動保存を取り消し、`currentConfig` 全体を送る。`beforeunload` で保留中の自動保存を送ってからタイマーを止める
 - **CONFIG_UPDATED の扱い**: `CONFIG_SET` のブロードキャストは送信元のウィンドウ（設定画面）を除いて送る。設定を書き込むのは設定画面だけなので、設定画面に届く通知は「自分以外による更新（外部更新）」だけで、書き込みの種別の対応づけは不要。外部更新は他コンポーネントと `currentConfig` に反映する。`OverlayPicker` は「未送信の変更がある」または「書き込みが送信中」の間は `setValue` せず、`currentConfig` の overlays もピッカーの現在値を保つ。内容が同じなら DOM を作り直さない。保存ボタンが失敗したときは、取り消した自動保存（未送信だった overlays）を未送信扱いに戻して再送する。`ConfigStore.setAll` は正規化後のオブジェクトを `store.set(object)` で 1 回にまとめて書き込む

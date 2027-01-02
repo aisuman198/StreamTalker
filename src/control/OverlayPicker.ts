@@ -15,6 +15,7 @@ import {
   OVERLAY_FOLLOW_SWAY_DEFAULT,
   OVERLAY_PLACEMENT_DEFAULT,
   OVERLAY_PLACEMENT_RANGE,
+  SUPPORTED_IMAGE_EXTENSIONS,
 } from '../shared/constants.js';
 import { orderByLayer } from '../shared/overlays.js';
 import { toFileUrl } from '../shared/pathUtils.js';
@@ -38,12 +39,6 @@ export interface OverlayPickerOptions {
   /** テスト用。既定 window.electronAPI?.getPathForFile(file) ?? '' */
   getPathForFile?: (file: File) => string;
 }
-
-/**
- * 追加を許可する拡張子。src/main/server.ts の IMAGE_EXTENSIONS（/api/image が許可する拡張子）と
- * 揃える必要がある。server.ts 側を変更したらここも更新すること（対象外は 403 で表示されない）。
- */
-const SUPPORTED_EXTENSIONS: readonly string[] = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'];
 
 type FocusKind = 'enabled' | 'placement' | 'up' | 'down' | 'remove';
 
@@ -75,7 +70,7 @@ interface FocusTarget {
 
 function hasSupportedExtension(name: string): boolean {
   const lower = name.toLowerCase();
-  return SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext));
+  return SUPPORTED_IMAGE_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
 function copyItems(items: readonly OverlayItem[]): OverlayItem[] {
@@ -151,7 +146,7 @@ export class OverlayPicker {
     this.fileInput.type = 'file';
     this.fileInput.id = 'overlay-file-input';
     this.fileInput.className = 'file-input';
-    this.fileInput.accept = SUPPORTED_EXTENSIONS.join(',');
+    this.fileInput.accept = SUPPORTED_IMAGE_EXTENSIONS.join(',');
     this.fileInput.multiple = true;
     this.fileInput.addEventListener('change', () => {
       const files = Array.from(this.fileInput.files ?? []);
