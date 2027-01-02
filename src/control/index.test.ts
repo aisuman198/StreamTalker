@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { AudioDeviceSelector } from './AudioDeviceSelector';
-import { SettingsPanel } from './SettingsPanel';
+import { SettingsPanel, type SettingsValue } from './SettingsPanel';
 import { DEFAULT_CONFIG } from '../shared/constants';
 
 describe('AudioDeviceSelector', () => {
@@ -28,7 +28,7 @@ describe('AudioDeviceSelector', () => {
 });
 
 describe('SettingsPanel', () => {
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: Mock<(values: SettingsValue) => void>;
 
   beforeEach(() => {
     onChange = vi.fn();

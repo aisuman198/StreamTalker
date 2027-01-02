@@ -98,7 +98,7 @@ describe('FaceRenderer', () => {
       await renderer.setImageConfig(config);
       // imageConfig は private なので、副作用（プリロード後の draw 可能状態）で間接確認する
       // updateState を呼んで clearRect が呼ばれることで確認
-      const ctx = HTMLCanvasElement.prototype.getContext('2d') as ReturnType<typeof vi.fn> & {
+      const ctx = HTMLCanvasElement.prototype.getContext('2d') as unknown as ReturnType<typeof vi.fn> & {
         clearRect: ReturnType<typeof vi.fn>;
       };
       renderer.updateState({ mouth: 'closed', eye: 'open' });
@@ -191,7 +191,7 @@ describe('FaceRenderer', () => {
     it('同じ FaceState を連続して渡すと再描画されないこと（clearRect が 1 回のみ）', async () => {
       const { canvas, renderer } = makeRenderer();
       await renderer.setImageConfig(makeConfig());
-      const ctx = canvas.getContext('2d') as { clearRect: ReturnType<typeof vi.fn> };
+      const ctx = canvas.getContext('2d') as unknown as { clearRect: ReturnType<typeof vi.fn> };
 
       const state: FaceState = { mouth: 'open', eye: 'open' };
       renderer.updateState(state);
@@ -203,7 +203,7 @@ describe('FaceRenderer', () => {
     it('異なる FaceState を渡すと再描画されること（clearRect が複数回）', async () => {
       const { canvas, renderer } = makeRenderer();
       await renderer.setImageConfig(makeConfig());
-      const ctx = canvas.getContext('2d') as { clearRect: ReturnType<typeof vi.fn> };
+      const ctx = canvas.getContext('2d') as unknown as { clearRect: ReturnType<typeof vi.fn> };
 
       renderer.updateState({ mouth: 'open', eye: 'open' });
       renderer.updateState({ mouth: 'closed', eye: 'open' }); // mouth が変化
@@ -224,7 +224,7 @@ describe('FaceRenderer', () => {
       // MockImage の onload が発火するまで待機する
       await new Promise(resolve => setTimeout(resolve, 10));
 
-      const ctx = canvas.getContext('2d') as {
+      const ctx = canvas.getContext('2d') as unknown as {
         clearRect: ReturnType<typeof vi.fn>;
         drawImage: ReturnType<typeof vi.fn>;
       };
@@ -245,7 +245,7 @@ describe('FaceRenderer', () => {
       await renderer.setImageConfig(config);
       await new Promise(resolve => setTimeout(resolve, 10));
 
-      const ctx = canvas.getContext('2d') as {
+      const ctx = canvas.getContext('2d') as unknown as {
         clearRect: ReturnType<typeof vi.fn>;
         drawImage: ReturnType<typeof vi.fn>;
       };
@@ -289,7 +289,7 @@ describe('FaceRenderer', () => {
       await renderer.setImageConfig(makeConfig());
       await new Promise(resolve => setTimeout(resolve, 10));
 
-      const ctx = canvas.getContext('2d') as {
+      const ctx = canvas.getContext('2d') as unknown as {
         clearRect: ReturnType<typeof vi.fn>;
         fillRect: ReturnType<typeof vi.fn>;
         fillStyle: string;
@@ -309,7 +309,7 @@ describe('FaceRenderer', () => {
 
       renderer.updateState({ mouth: 'closed', eye: 'open' });
 
-      const ctx = canvas.getContext('2d') as {
+      const ctx = canvas.getContext('2d') as unknown as {
         fillRect: ReturnType<typeof vi.fn>;
         fillStyle: string;
       };
@@ -327,7 +327,7 @@ describe('FaceRenderer', () => {
 
       renderer.updateState({ mouth: 'closed', eye: 'open' });
 
-      const ctx = canvas.getContext('2d') as {
+      const ctx = canvas.getContext('2d') as unknown as {
         fillRect: ReturnType<typeof vi.fn>;
       };
 
@@ -343,7 +343,7 @@ describe('FaceRenderer', () => {
       await renderer.setImageConfig(makeConfig());
       await new Promise(resolve => setTimeout(resolve, 10));
       renderer.setTransparentBackground(true);
-      const ctx = canvas.getContext('2d') as {
+      const ctx = canvas.getContext('2d') as unknown as {
         clearRect: ReturnType<typeof vi.fn>;
         fillRect: ReturnType<typeof vi.fn>;
       };
@@ -358,7 +358,7 @@ describe('FaceRenderer', () => {
       const { canvas, renderer } = makeRenderer();
       await renderer.setImageConfig(makeConfig());
       await new Promise(resolve => setTimeout(resolve, 10));
-      const ctx = canvas.getContext('2d') as {
+      const ctx = canvas.getContext('2d') as unknown as {
         fillRect: ReturnType<typeof vi.fn>;
         fillStyle: string;
       };
@@ -377,7 +377,7 @@ describe('FaceRenderer', () => {
     it('fillText でエラーメッセージが描画されること', () => {
       const { canvas, renderer } = makeRenderer();
       renderer.setTransparentBackground(false);
-      const ctx = canvas.getContext('2d') as {
+      const ctx = canvas.getContext('2d') as unknown as {
         clearRect: ReturnType<typeof vi.fn>;
         fillRect: ReturnType<typeof vi.fn>;
         fillText: ReturnType<typeof vi.fn>;
@@ -419,14 +419,14 @@ describe('FaceRenderer', () => {
       await new Promise(resolve => setTimeout(resolve, 10));
       renderer.updateState({ mouth: 'open', eye: 'open' });
 
-      const ctx = canvas.getContext('2d') as { fillText: ReturnType<typeof vi.fn> };
+      const ctx = canvas.getContext('2d') as unknown as { fillText: ReturnType<typeof vi.fn> };
       renderer.setDebugInfo(makeDebugInfo());
       expect(ctx.fillText).toHaveBeenCalled();
     });
 
     it('imageConfig 未設定でも setDebugInfo() が描画を行うこと', () => {
       const { canvas, renderer } = makeRenderer();
-      const ctx = canvas.getContext('2d') as {
+      const ctx = canvas.getContext('2d') as unknown as {
         fillRect: ReturnType<typeof vi.fn>;
         fillText: ReturnType<typeof vi.fn>;
       };
