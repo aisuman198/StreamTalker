@@ -48,6 +48,11 @@ export class AudioAnalyser {
     return this._volume;
   }
 
+  /** 現在使っている音量閾値（デバッグ表示用） */
+  get currentThreshold(): number {
+    return this.threshold;
+  }
+
   get audioContextState(): string {
     return this.audioContext?.state ?? 'not_started';
   }
@@ -111,13 +116,14 @@ export class AudioAnalyser {
     this.onStateChange = callback;
   }
 
-  // 設定更新
+  // 設定更新。start() 前に呼ばれた値も保持し、start() で使う（pollingInterval は次の start() から有効）
   updateOptions(options: AudioAnalyserOptions): void {
     if (options.threshold !== undefined) this.threshold = options.threshold;
     if (options.lipSyncCycleMs !== undefined) this.lipSyncCycleMs = options.lipSyncCycleMs;
-    if (options.smoothingTimeConstant !== undefined && this.analyserNode) {
+    if (options.pollingInterval !== undefined) this.pollingInterval = options.pollingInterval;
+    if (options.smoothingTimeConstant !== undefined) {
       this.smoothingTimeConstant = options.smoothingTimeConstant;
-      this.analyserNode.smoothingTimeConstant = options.smoothingTimeConstant;
+      if (this.analyserNode) this.analyserNode.smoothingTimeConstant = options.smoothingTimeConstant;
     }
   }
 
