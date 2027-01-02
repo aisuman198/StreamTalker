@@ -1,4 +1,4 @@
-import type { CanvasMargin, FaceState, ImageConfig, MouthState, EyeState, OverlayItem } from '../shared/types.js';
+import type { CanvasMargin, FaceState, ImageConfig, ImageStateKey, MouthState, EyeState, OverlayItem } from '../shared/types.js';
 import {
   CANVAS_MARGIN_WIDE_RATIO,
   DEFAULT_CONFIG,
@@ -292,13 +292,13 @@ export class FaceRenderer {
 
   private resolveImageUrl(mouth: MouthState, eye: EyeState): string | null {
     if (!this.imageConfig) return null;
-    const config = this.imageConfig as Record<string, string | undefined>;
+    const config: Partial<Record<ImageStateKey, string>> = this.imageConfig;
 
     const raw =
-      config[`${mouth}_${eye}`] ||
-      config[`${mouth}_open`] ||
-      config[`closed_${eye}`] ||
-      config['closed_open'] ||
+      config[`${mouth}_${eye}` as const] ||
+      config[`${mouth}_open` as const] ||
+      config[`closed_${eye}` as const] ||
+      config.closed_open ||
       null;
     return raw ? this.toSrc(raw) : null;
   }
