@@ -48,33 +48,34 @@ export class BlinkStateMachine {
     this.setEyeState('open');
   }
 
-  private scheduleNextBlink(): void {
+  /**
+   * 次の一手を予約する。瞬きの流れは常に 1 本なので、タイマーは必ずここを通して blinkTimer に持つ
+   * （持たないタイマーがあると、瞬きの途中で stop() → start() したときに古い流れが残り二重に動く）
+   */
+  private schedule(next: () => void, delay: number): void {
     if (!this.running) return;
+    this.blinkTimer = setTimeout(next, delay);
+  }
+
+  private scheduleNextBlink(): void {
     // 1〜3回のランダムな回数を決定して瞬きをスケジュール
     const count = 1 + Math.floor(Math.random() * 3);
     const interval = this.nextBlinkInterval();
-    this.blinkTimer = setTimeout(() => this.executeBlink(count), interval);
+    this.schedule(() => this.executeBlink(count), interval);
   }
 
   private executeBlink(count: number): void {
-    if (!this.running) return;
     // open → half → closed → half → open の1サイクル
     this.setEyeState('half');
-    setTimeout(() => {
-      if (!this.running) return;
+    this.schedule(() => {
       this.setEyeState('closed');
-      setTimeout(() => {
-        if (!this.running) return;
+      this.schedule(() => {
         this.setEyeState('half');
-        setTimeout(() => {
-          if (!this.running) return;
+        this.schedule(() => {
           this.setEyeState('open');
           if (count > 1) {
             // 連続瞬き: 少し間を置いて次の瞬きを実行
-            this.blinkTimer = setTimeout(
-              () => this.executeBlink(count - 1),
-              this.transitionDuration * 2
-            );
+            this.schedule(() => this.executeBlink(count - 1), this.transitionDuration * 2);
           } else {
             this.scheduleNextBlink();
           }
