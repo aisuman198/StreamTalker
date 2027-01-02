@@ -101,6 +101,45 @@ describe('BlinkStateMachine', () => {
     });
   });
 
+  // ---- 瞬きの途中での再起動（マイクの切り替えで起きる） ----
+  describe('瞬きの途中で stop() → start() したとき', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(Math, 'random').mockReturnValue(0); // count=1 固定
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    // 瞬き開始からの経過時間: half の間 / closed の間 / 2 回目の half の間
+    it.each([0, TRANSITION, TRANSITION * 2])('開始 %i ms 後でも、瞬きの流れが 1 本のままであること', (elapsed) => {
+      const bsm = new BlinkStateMachine({
+        intervalBase: FIXED_INTERVAL,
+        intervalVariance: 0,
+        transitionDuration: TRANSITION,
+      });
+      bsm.start();
+      vi.advanceTimersByTime(FIXED_INTERVAL + elapsed);
+
+      bsm.stop();
+      bsm.start();
+      const restartedAt = Date.now();
+      const closedAt: number[] = [];
+      bsm.onEyeStateChange((state) => {
+        if (state === 'closed') closedAt.push(Date.now() - restartedAt);
+      });
+
+      const cycle = FIXED_INTERVAL + TRANSITION * 3;
+      vi.advanceTimersByTime(cycle * 3);
+
+      const first = FIXED_INTERVAL + TRANSITION;
+      expect(closedAt).toEqual([first, first + cycle, first + cycle * 2]);
+      bsm.stop();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   // ---- 瞬きサイクルのテスト ----
   describe('瞬きサイクル (fake timers)', () => {
     beforeEach(() => {

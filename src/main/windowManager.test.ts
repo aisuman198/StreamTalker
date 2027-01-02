@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { existsSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // BrowserWindow モックの返り値を制御するための変数
@@ -51,6 +52,26 @@ describe('WindowManager', () => {
       manager.createWindows();
       expect(manager.getControlWindow()).not.toBeNull();
       expect(manager.getPreviewWindow()).not.toBeNull();
+    });
+  });
+
+  describe('開発モードで開く画面', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('開く URL が、リポジトリに実在する HTML を指すこと', () => {
+      vi.stubEnv('NODE_ENV', 'development');
+      manager.createWindows();
+
+      const urls = mockLoadURL.mock.calls.map(([url]) => new URL(url as string));
+      expect(urls.map((url) => url.pathname)).toEqual([
+        '/src/control/index.html',
+        '/src/renderer/index.html',
+      ]);
+      // vite の開発サーバーはリポジトリ直下をそのまま配信する（vite.config.ts の root: '.'）
+      urls.forEach((url) => expect(existsSync(`.${url.pathname}`)).toBe(true));
+      expect(mockLoadFile).not.toHaveBeenCalled();
     });
   });
 

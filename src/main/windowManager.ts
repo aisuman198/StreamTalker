@@ -53,7 +53,7 @@ export class WindowManager {
     });
 
     if (process.env.NODE_ENV === 'development') {
-      this.previewWindow.loadURL('http://localhost:5173/index.html');
+      this.previewWindow.loadURL('http://localhost:5173/src/renderer/index.html');
     } else {
       this.previewWindow.loadFile(path.join(__dirname, '../renderer/src/renderer/index.html'));
     }
