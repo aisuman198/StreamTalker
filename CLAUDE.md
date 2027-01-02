@@ -20,7 +20,7 @@
 ## よく使うコマンド
 
 ```bash
-npm test        # テスト実行（401件）
+npm test        # テスト実行（407件）
 npm run build   # ビルド
 npm start       # アプリ起動
 npm run typecheck  # 型の検査（main / renderer / control / shared とテストのすべて。npm run build の最初にも実行される）

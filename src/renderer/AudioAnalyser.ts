@@ -91,7 +91,10 @@ export class AudioAnalyser {
       clearInterval(this.pollingTimer);
       this.pollingTimer = null;
     }
+    // 発話中に止めても口が開いたまま残らないよう、発話の判定を戻し、口を閉じたことを通知する
+    this.isSpeaking = false;
     this.stopLipSync();
+    this.setState('closed');
     this.source?.disconnect();
     this.stream?.getTracks().forEach(t => t.stop());
     await this.audioContext?.close();
@@ -99,7 +102,6 @@ export class AudioAnalyser {
     this.analyserNode = null;
     this.source = null;
     this.stream = null;
-    this._mouthState = 'closed';
   }
 
   // コールバック登録
