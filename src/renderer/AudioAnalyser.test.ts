@@ -422,5 +422,36 @@ describe('AudioAnalyser', () => {
       vi.advanceTimersByTime(DEFAULT_CONFIG.pollingInterval * 5 + 500);
       expect(audioAnalyser.mouthState).toBe('closed');
     });
+
+    it('発話中に stop() すると、口が閉じたことが 1 回通知され、発話中でなくなること', async () => {
+      const { MockAudioCtx } = createMockAudioContext(200);
+      vi.stubGlobal('AudioContext', MockAudioCtx);
+
+      const audioAnalyser = new AudioAnalyser({ lipSyncCycleMs: 100 });
+      await audioAnalyser.start();
+      vi.advanceTimersByTime(DEFAULT_CONFIG.pollingInterval);
+      expect(audioAnalyser.mouthState).toBe('open');
+
+      const callback = vi.fn();
+      audioAnalyser.onMouthStateChange(callback);
+      await audioAnalyser.stop();
+
+      expect(callback.mock.calls).toEqual([['closed']]);
+      expect(audioAnalyser.speaking).toBe(false);
+    });
+
+    it('無音のときに stop() しても通知されないこと', async () => {
+      const { MockAudioCtx } = createMockAudioContext(0);
+      vi.stubGlobal('AudioContext', MockAudioCtx);
+
+      const audioAnalyser = new AudioAnalyser();
+      const callback = vi.fn();
+      audioAnalyser.onMouthStateChange(callback);
+      await audioAnalyser.start();
+      vi.advanceTimersByTime(DEFAULT_CONFIG.pollingInterval);
+      await audioAnalyser.stop();
+
+      expect(callback).not.toHaveBeenCalled();
+    });
   });
 });
