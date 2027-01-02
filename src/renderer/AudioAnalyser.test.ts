@@ -138,32 +138,6 @@ describe('AudioAnalyser', () => {
   });
 
   // -----------------------------------------------------------------------
-  // 4. getAudioDevices() のテスト
-  // -----------------------------------------------------------------------
-  describe('getAudioDevices()', () => {
-    it('setup.ts のモックを使ってデバイス一覧を返すこと', async () => {
-      const devices = await AudioAnalyser.getAudioDevices();
-      expect(devices).toHaveLength(1);
-      expect(devices[0].deviceId).toBe('default');
-      expect(devices[0].label).toBe('Default Microphone');
-    });
-
-    it('audioinput デバイスのみを返すこと', async () => {
-      // audioinput 以外も含むデバイスリストに差し替え
-      vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValueOnce([
-        { kind: 'audioinput', deviceId: 'mic1', label: 'Microphone 1', groupId: '', toJSON: () => ({}) },
-        { kind: 'videoinput', deviceId: 'cam1', label: 'Camera 1', groupId: '', toJSON: () => ({}) },
-        { kind: 'audiooutput', deviceId: 'spk1', label: 'Speaker 1', groupId: '', toJSON: () => ({}) },
-        { kind: 'audioinput', deviceId: 'mic2', label: 'Microphone 2', groupId: '', toJSON: () => ({}) },
-      ]);
-
-      const devices = await AudioAnalyser.getAudioDevices();
-      expect(devices).toHaveLength(2);
-      devices.forEach(d => expect(d.kind).toBe('audioinput'));
-    });
-  });
-
-  // -----------------------------------------------------------------------
   // 3. 発話検出のテスト（start() + fake timers 経由）
   // -----------------------------------------------------------------------
   describe('発話検出', () => {

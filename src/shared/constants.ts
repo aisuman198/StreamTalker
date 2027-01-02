@@ -1,4 +1,4 @@
-import type { AppConfig } from './types.js';
+import type { AppConfig, FaceState } from './types.js';
 
 export const DEFAULT_CONFIG: Omit<AppConfig, 'images'> = {
   audioDeviceId: null,
@@ -42,6 +42,15 @@ export const CANVAS_MARGIN_VALUES = ['none', 'wide'] as const;
  * OVERLAY_PLACEMENT_RANGE の x / y（-50〜150）と一致し、アイテムの中心がどこでもキャンバス内に入る
  */
 export const CANVAS_MARGIN_WIDE_RATIO = 0.5;
+
+/** 起動直後・状態がまだ届いていないときの顔（口閉じ・目開き） */
+export const NEUTRAL_FACE_STATE: Readonly<FaceState> = { mouth: 'closed', eye: 'open' };
+
+/**
+ * 扱える画像の拡張子。/api/image が配信を許可する範囲と、アイテムとして追加できる範囲の両方に使う
+ * （範囲がずれると、追加できるのに 403 で表示されない画像ができる）
+ */
+export const SUPPORTED_IMAGE_EXTENSIONS: readonly string[] = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'];
 
 export const FFT_SIZE = 256;
 

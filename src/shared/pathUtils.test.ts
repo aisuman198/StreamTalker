@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isLocalAbsolutePath, toFileUrl } from './pathUtils';
+import { isLocalAbsolutePath, toFileUrl, toImageApiUrl } from './pathUtils';
 
 describe('isLocalAbsolutePath', () => {
   it.each([
@@ -47,5 +47,26 @@ describe('toFileUrl', () => {
 
   it('日本語を含む Windows パスも区切りだけ変換されること', () => {
     expect(toFileUrl('D:\\配信\\顔画像\\口開き.png')).toBe('file:///D:/配信/顔画像/口開き.png');
+  });
+});
+
+describe('toImageApiUrl', () => {
+  // server.ts の /api/image と同じ手順で元のパスに戻す
+  const decode = (url: string) =>
+    Buffer.from(new URL(url).searchParams.get('src') ?? '', 'base64').toString('utf-8');
+
+  it.each([
+    '/Users/me/face.png',
+    'D:\\配信\\顔画像\\口開き.png',
+    '\\\\server\\share\\face.png',
+    '/画像/😀 face+1&2.png',
+    '/a/>>>???~~~.png', // base64 に '+' と '/' が出るパス
+  ])('%s が /api/image で元のパスに戻ること', (path) => {
+    const url = toImageApiUrl(path, 3000);
+    expect(url.startsWith('http://localhost:3000/api/image?src=')).toBe(true);
+    expect(decode(url)).toBe(path);
+    expect(url).toBe(
+      `http://localhost:3000/api/image?src=${encodeURIComponent(Buffer.from(path).toString('base64'))}`,
+    );
   });
 });

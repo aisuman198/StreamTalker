@@ -6,12 +6,13 @@ import { WindowManager } from './windowManager.js';
 import { ConfigStore } from './configStore.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
 import { startPreviewServer } from './server.js';
+import { NEUTRAL_FACE_STATE } from '../shared/constants.js';
 import { IPC_EVENTS } from '../shared/ipcEvents.js';
 import type { FaceState } from '../shared/types.js';
 
 let windowManager: WindowManager;
 export const configStore = new ConfigStore();
-let currentFaceState: FaceState = { mouth: 'closed', eye: 'open' };
+let currentFaceState: FaceState = NEUTRAL_FACE_STATE;
 let pushFaceState: ((state: FaceState) => void) | null = null;
 
 app.whenReady().then(async () => {

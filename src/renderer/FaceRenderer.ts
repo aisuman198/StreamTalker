@@ -6,7 +6,7 @@ import {
   OVERLAY_FOLLOW_SWAY_DEFAULT,
   PREVIEW_SERVER_PORT,
 } from '../shared/constants';
-import { isLocalAbsolutePath } from '../shared/pathUtils';
+import { isLocalAbsolutePath, toImageApiUrl } from '../shared/pathUtils';
 
 /**
  * 時刻 t (ms) における上下揺れのオフセット (px, 下方向が正) を返す。
@@ -311,17 +311,7 @@ export class FaceRenderer {
    */
   private toSrc(path: string): string {
     if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) return path;
-    if (isLocalAbsolutePath(path)) {
-      // UTF-8 バイト列を base64 に変換（Node.js の Buffer.from(path).toString('base64') と等価）
-      const bytes = new TextEncoder().encode(path);
-      let binStr = '';
-      for (let i = 0; i < bytes.length; i++) {
-        binStr += String.fromCharCode(bytes[i]);
-      }
-      const encoded = encodeURIComponent(btoa(binStr));
-      return `http://localhost:${PREVIEW_SERVER_PORT}/api/image?src=${encoded}`;
-    }
-    return path;
+    return isLocalAbsolutePath(path) ? toImageApiUrl(path, PREVIEW_SERVER_PORT) : path;
   }
 
   private loadImage(url: string): Promise<HTMLImageElement> {
