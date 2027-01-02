@@ -56,7 +56,8 @@ main プロセス
   → ipcHandlers.ts（CONFIG_SET）
     → configStore.setAll()
     → BrowserWindow.getAllWindows().forEach → CONFIG_UPDATED ブロードキャスト（送信元ウィンドウは除く）
-      → プレビューウィンドウ受信 → applyRendererConfig()
+      → プレビューウィンドウ受信 → applyRendererConfig()（描画）
+                                → StateManager.applyConfig()（音声解析・瞬き・マイク）
 ```
 
 ---
@@ -225,6 +226,15 @@ this.clearCanvas();
 if (config) {
   await applyRendererConfig(renderer, config);
 }
+```
+
+### 音声解析・瞬きの設定適用は StateManager.applyConfig() を使う
+
+起動時・設定変更時の両方で `applyConfig()` だけを呼ぶ。閾値・平滑化係数・口パク速度・瞬き間隔を渡してから、初回またはマイクが変わったときだけ（再）起動する。`start()` / `restart()` / `updateConfig()` を `renderer/index.ts` から個別に呼ばない（どれかの経路で保存済みの値が渡らなくなる）。
+
+```typescript
+await stateManager.applyConfig(config ?? {});   // 起動時
+await stateManager.applyConfig(newConfig);      // 設定変更時
 ```
 
 ### リソースクリーンアップのペア

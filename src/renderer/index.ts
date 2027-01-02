@@ -93,29 +93,22 @@ async function main(): Promise<void> {
       ipcClient.sendFaceState(state);
     });
 
-    let currentDeviceId = config?.audioDeviceId ?? null;
-    try {
-      await stateManager.start(currentDeviceId);
-    } catch (err) {
-      console.error('[StreamTalker] StateManager の起動に失敗しました。', err);
-      renderer.showError(toMicErrorMessage(err));
-    }
+    // 起動時と設定変更時で同じ経路を通す（保存済みの閾値・口パク速度・瞬き間隔を起動直後から使う）
+    const applyStateConfig = async (newConfig: Partial<AppConfig>): Promise<void> => {
+      try {
+        await stateManager.applyConfig(newConfig);
+      } catch (err) {
+        console.error('[StreamTalker] StateManager の起動に失敗しました。', err);
+        renderer.showError(toMicErrorMessage(err));
+      }
+    };
+
+    await applyStateConfig(config ?? {});
 
     // 設定変更を購読
     ipcClient.onConfigUpdated(async (newConfig: AppConfig) => {
       await applyRendererConfig(renderer, newConfig);
-
-      if (newConfig.audioDeviceId !== currentDeviceId) {
-        currentDeviceId = newConfig.audioDeviceId ?? null;
-        try {
-          await stateManager.restart(newConfig.audioDeviceId ?? null);
-        } catch (err) {
-          console.error('[StreamTalker] StateManager の再起動に失敗しました。', err);
-          renderer.showError(toMicErrorMessage(err));
-        }
-      } else {
-        stateManager.updateConfig(newConfig);
-      }
+      await applyStateConfig(newConfig);
     });
 
     // ResizeObserver でウィンドウサイズ変更に追従
@@ -132,11 +125,10 @@ async function main(): Promise<void> {
 
     // デバッグオーバーレイ（?debug=1）
     if (new URLSearchParams(window.location.search).has('debug')) {
-      const threshold = config?.threshold ?? DEFAULT_CONFIG.threshold;
       const debugTimer = setInterval(() => {
         renderer.setDebugInfo({
           volume: stateManager.volume,
-          threshold,
+          threshold: stateManager.threshold,
           audioContextState: stateManager.audioContextState,
           mouthState: stateManager.faceState.mouth,
           eyeState: stateManager.faceState.eye,
